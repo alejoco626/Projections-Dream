@@ -402,6 +402,8 @@ class Servicio(Compartido):
         if not did:
             return _err("Pega primero el enlace o el ID del lead.")
         if not cfg.get("bitrix_webhook"):
+            if self.modo_compartido and self.rol == "vendedor":
+                return _err("La conexión con Bitrix24 aún no está lista. Avisa al supervisor.", "sin_webhook")
             return _err("Configura el webhook en Configuración → Conexión con Bitrix24.", "sin_webhook")
         try:
             d = n.leer_negociacion(cfg, did)
@@ -647,7 +649,9 @@ class Servicio(Compartido):
     # ----------------------------------------------------------- configuracion
     def config(self):
         c = self.datos["config"]
-        return {"ok": True, "webhook": c.get("bitrix_webhook", ""), "campo": c.get("campo_campana", "auto"),
+        oculto = self.modo_compartido and self.rol == "vendedor"       # al vendedor no se le muestra ni se le deja cambiar
+        return {"ok": True, "webhook": "" if oculto else c.get("bitrix_webhook", ""), "campo": c.get("campo_campana", "auto"),
+                "webhook_bloqueado": oculto, "webhook_puesto": bool(c.get("bitrix_webhook")),
                 "graficas": {a: self.grafica(a) for a, _ in n.GRAFICA_AREAS}, "n_regresos": len(self.datos.get("regresos", [])),
                 "ruta": self.almacen.ruta, "version": VERSION_APP, "empaquetado": bool(getattr(sys, "frozen", False))}
 
@@ -659,10 +663,17 @@ class Servicio(Compartido):
         return {"ok": True}
 
     def guardar_conexion(self, webhook, campo):
+        v = self._veto("guardar_conexion")
+        if v:
+            return v
         try:
             base = n.bitrix_base(webhook)
         except ValueError as e:
             return _err(str(e), "webhook")
+        if self.modo_compartido:                       # supervisor: primero al servidor, para que llegue a todos
+            r = self.nube_guardar_config(base, (campo or "").strip() or "auto")
+            if r.get("error"):
+                return r
         self.datos["config"]["bitrix_webhook"] = base
         self.datos["config"]["campo_campana"] = (campo or "").strip() or "auto"
         self.guardar_todo()
@@ -670,7 +681,7 @@ class Servicio(Compartido):
 
     def probar_conexion(self, webhook, lead):
         try:
-            cfg = {"bitrix_webhook": n.bitrix_base(webhook)}
+            cfg = {"bitrix_webhook": n.bitrix_base(webhook or self.datos["config"].get("bitrix_webhook"))}
         except ValueError as e:
             return _err(str(e), "webhook")
         did = n.extraer_id(n.limpiar_lead(lead or ""))

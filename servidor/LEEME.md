@@ -49,3 +49,10 @@ Pega el nuevo `Code.gs` → **Implementar → Administrar implementaciones → �
 - El supervisor puede **reiniciar la contraseña** de cualquiera (incluido otro supervisor, o la propia) y **borrar** usuarios en «Hojas y usuarios». Los leads de un usuario borrado se conservan en las hojas de Google y su número de hoja nunca se reutiliza.
 - Si el único supervisor olvida su contraseña: en Apps Script elige la función `reiniciarSupervisor` y pulsa Ejecutar; la contraseña temporal sale en «Registro de ejecución».
 - Cada vez que cambies `Code.gs` hay que publicar de nuevo: Implementar → Administrar implementaciones → lápiz → Versión: «Nueva versión» → Implementar. La dirección no cambia.
+
+
+## Webhook de Bitrix24 y dirección del servidor
+- El webhook (y el campo de campaña) los fija el supervisor en Configuración; se guardan en las propiedades del script
+  y cada sincronización los entrega a todos. Los vendedores no lo ven ni lo pueden cambiar.
+- La dirección del servidor queda fija en cada equipo tras el primer ingreso; solo un supervisor con sesión abierta puede cambiarla.
+- Requiere servidor versión 2: pega el nuevo Code.gs y crea una «Nueva versión» de la implementación.

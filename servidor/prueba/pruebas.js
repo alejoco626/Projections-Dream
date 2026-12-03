@@ -183,13 +183,24 @@ ok('dar de baja una hoja la oculta y bloquea escribir; reactivarla la devuelve',
   assert.ok(call({ a: 'admin_crear_hoja', t: T, periodo: '2026-12', vid: 'V001' }).ok);
   assert.ok(call({ a: 'sync', t: TA, ops: [fila('iiiiii0001')] }).resultados[0].ok);
 });
+ok('el webhook lo fija solo el supervisor y llega a todos al sincronizar', () => {
+  assert.deepStrictEqual(call({ a: 'sync', t: TA, periodos: [] }).config, { bitrix_webhook: '', campo_campana: '' });
+  assert.strictEqual(call({ a: 'admin_config', t: TA, bitrix_webhook: 'https://p.bitrix24.es/rest/1/abc/' }).codigo, 'permiso');
+  assert.ok(call({ a: 'admin_config', t: T, bitrix_webhook: 'http://p.bitrix24.es/rest/1/abc/' }).error);
+  assert.ok(call({ a: 'admin_config', t: T, bitrix_webhook: 'https://evil.com/otra/cosa' }).error);
+  assert.ok(call({ a: 'admin_config', t: T, bitrix_webhook: 'https://p.bitrix24.es/rest/1/abc', campo_campana: 'Mi campo' }).ok);
+  for (const t of [TA, T]) assert.deepStrictEqual(call({ a: 'sync', t, periodos: [] }).config, { bitrix_webhook: 'https://p.bitrix24.es/rest/1/abc/', campo_campana: 'Mi campo' });
+  assert.ok(!JSON.stringify(g.base.getSheetByName('Bitacora').filas).includes('abc'));
+  assert.ok(call({ a: 'admin_config', t: T, bitrix_webhook: '' }).ok);
+  assert.strictEqual(call({ a: 'sync', t: TA, periodos: [] }).config.bitrix_webhook, '');
+});
 ok('acciones raras: json roto, acción desconocida, cuerpo enorme', () => {
   assert.ok(call('esto no es json').error); assert.ok(call({ a: 'borrar_todo' }).error); assert.ok(call({}).error);
   assert.ok(call('{"a":"ping"}').ok);
   assert.ok(call({ a: 'sync', t: TA, ops: new Array(501).fill(fila('hhhhhh0001')) }).error);
 });
 ok('la bitácora registra accesos y cambios', () => {
-  const b = g.base.getSheetByName('Bitacora').filas.map((f) => f[2]); for (const a of ['login_fallido', 'login_bloqueado', 'usuario_creado', 'libro', 'verificacion', 'metas', 'clave_reiniciada']) assert.ok(b.includes(a), a);
+  const b = g.base.getSheetByName('Bitacora').filas.map((f) => f[2]); for (const a of ['login_fallido', 'login_bloqueado', 'usuario_creado', 'libro', 'verificacion', 'metas', 'clave_reiniciada', 'config']) assert.ok(b.includes(a), a);
   assert.ok(!JSON.stringify(g.base.getSheetByName('Bitacora').filas).includes('AnaClave2026'));
 });
 console.log(n + ' pruebas del servidor OK');

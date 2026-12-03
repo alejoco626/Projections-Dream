@@ -18,7 +18,7 @@
  * celdas de texto plano (sin fórmulas), bitácora de cambios y bloqueo para que dos guardados no se crucen.
  */
 
-const VERSION_SERVIDOR = 1;
+const VERSION_SERVIDOR = 2;
 const TZ = 'America/Guatemala';
 const H_USUARIOS = 'Usuarios', H_LIBROS = 'Libros', H_METAS = 'Metas', H_BIT = 'Bitacora';
 const COLS = ['id', 'fecha', 'asesor', 'lead', 'campana', 'monto', 'estado', 'obs', 'actualizado', 'autor'];
@@ -56,11 +56,12 @@ const CON_SESION = {
   admin_usuarios: adminUsuarios, admin_crear_usuario: adminCrearUsuario, admin_estado_usuario: adminEstadoUsuario,
   admin_reset_clave: adminResetClave, admin_hojas: adminHojas, admin_crear_libro: adminCrearLibro,
   admin_crear_hoja: adminCrearHoja, admin_baja_hoja: adminBajaHoja, admin_borrar_usuario: adminBorrarUsuario,
+  admin_config: adminConfig,
 };
 const SOLO_SUPERVISOR = ['admin_usuarios', 'admin_crear_usuario', 'admin_estado_usuario', 'admin_reset_clave', 'admin_hojas',
-  'admin_crear_libro', 'admin_crear_hoja', 'admin_baja_hoja', 'admin_borrar_usuario'];
+  'admin_crear_libro', 'admin_crear_hoja', 'admin_baja_hoja', 'admin_borrar_usuario', 'admin_config'];
 const ESCRIBEN = ['cambiar_clave', 'admin_crear_usuario', 'admin_estado_usuario', 'admin_reset_clave', 'admin_crear_libro',
-  'admin_crear_hoja', 'admin_baja_hoja', 'admin_borrar_usuario'];
+  'admin_crear_hoja', 'admin_baja_hoja', 'admin_borrar_usuario', 'admin_config'];
 
 function despachar(d) {
   if (!d || typeof d !== 'object' || typeof d.a !== 'string') throw err('Solicitud no válida.');
@@ -541,10 +542,27 @@ function sincronizar(d, s) {
     .map(function (r) { return { v: String(r[0]), p: String(r[1]), mes: Number(r[2]) || 0, sem: r[3] === '' || r[3] == null ? null : Number(r[3]) }; });
   const libs = libros();
   return {
-    ok: true, hora: ahora(), resultados: resultados, filas: lectura, hojas: hojasInfo, metas: metasHoja,
+    ok: true, hora: ahora(), resultados: resultados, filas: lectura, hojas: hojasInfo, metas: metasHoja, config: leerConfig(),
     periodos_con_libro: Object.keys(libs).sort(),
     vendedores: (s.rol === 'supervisor' ? todos : todos.filter(function (v) { return v.vid === s.vid; })).map(function (v) { return { vid: v.vid, nombre: v.nombre }; }),
   };
+}
+
+/* Configuración común a todos (webhook de Bitrix24 y campo de la campaña). La fija el supervisor; cada sincronización la
+   entrega a todos los usuarios, así que cambiarla una vez la cambia para todos. Se guarda en las propiedades del script. */
+function leerConfig() {
+  const p = PropertiesService.getScriptProperties();
+  return { bitrix_webhook: p.getProperty('cfg_webhook') || '', campo_campana: p.getProperty('cfg_campo') || '' };
+}
+function adminConfig(d, s) {
+  const w = String(d.bitrix_webhook == null ? '' : d.bitrix_webhook).trim();
+  if (w && !/^https:\/\/[A-Za-z0-9.-]+\/rest\/\d+\/[^\/\s?#]+\/?$/.test(w)) throw err('El webhook no es válido. Debe verse así: https://tu-portal.bitrix24.es/rest/1/xxxxxxxx/');
+  const campo = texto(d.campo_campana, 80).trim();
+  const p = PropertiesService.getScriptProperties();
+  p.setProperty('cfg_webhook', w ? w.replace(/\/?$/, '/') : '');
+  p.setProperty('cfg_campo', campo);
+  bitacora(s.usuario, 'config', w ? 'webhook actualizado' : 'webhook quitado');
+  return { ok: true, config: leerConfig() };
 }
 
 function fechaIso(v) {

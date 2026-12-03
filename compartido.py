@@ -31,6 +31,7 @@ VETO = {
     "vendedor": {"marcar": "Solo el supervisor verifica el estado de los leads.",
                  "guardar_vendedor": "Solo el supervisor cambia las metas.",
                  "eliminar_vendedor": "Los vendedores los administra el supervisor.",
+                 "guardar_conexion": "El webhook de Bitrix24 lo administra el supervisor y se aplica a todos.",
                  "vaciar_periodo": "No disponible en modo compartido.", "borrar_todo": "No disponible en modo compartido."},
     "supervisor": {"guardar_proyeccion": "Los leads los cargan las vendedoras; tú solo verificas.",
                    "imp_aplicar": "Los leads los cargan las vendedoras; tú solo verificas.",
@@ -73,6 +74,7 @@ class Compartido:
         self._despertar = threading.Event()
         self._hilo = None
         self._en_sync = False
+        self._config_pendiente = False
         self._abrir_nube = None       # las pruebas pueden poner aquí otro "urlopen"
         self.auto_sync = True
 
@@ -121,10 +123,14 @@ class Compartido:
                 pantalla = "cambiar"
             elif s and self._local:
                 pantalla = "app"
-        return {"url": self._url(), "pantalla": pantalla, "activo": pantalla == "app",
+        return {"url": self._url(), "url_bloqueada": self._url_bloqueada(), "pantalla": pantalla, "activo": pantalla == "app",
                 "usuario": s["usuario"] if s else "", "nombre": s["nombre"] if s else "", "rol": s["rol"] if s else "",
                 "vid": s["vid"] if s else "", "offline": bool(s and s.get("offline")),
                 "sync": self.nube_sync_estado() if pantalla == "app" else None}
+
+    def _url_bloqueada(self):
+        """Tras entrar una vez, la dirección del servidor queda fija en este equipo: solo un supervisor con sesión la cambia."""
+        return bool(self._cfg_local().get("nube_url_fija")) and self.rol != "supervisor"
 
     def nube_sync_estado(self):
         if not self.modo_compartido:
@@ -141,16 +147,25 @@ class Compartido:
     # ------------------------------------------------------------------ configuración, entrada y salida
     def nube_guardar_url(self, url):
         if self.modo_compartido:
-            return {"error": "Cierra la sesión compartida antes de cambiar la dirección del servidor."}
+            if self.rol != "supervisor":
+                return {"error": "La dirección del servidor está bloqueada. Solo el supervisor puede cambiarla."}
+            pass
+        elif self._url_bloqueada():
+            return {"error": "La dirección del servidor está bloqueada en este equipo. Inicia sesión como supervisor para cambiarla."}
         url = (url or "").strip()
+        if url and not nube.url_valida(url):
+            return {"error": "La dirección no es válida. Debe empezar con https:// (es la «URL de la aplicación web» de Google).",
+                    "campo": "url"}
+        if self.modo_compartido:
+            self.nube_salir()                      # el supervisor cambia de servidor: se cierra su sesión y vuelve a entrar
         cfg = self.datos["config"]
         if not url:
             cfg.pop("nube_url", None)
+            cfg.pop("nube_url_fija", None)
             self.guardar_todo()
             return {"ok": True, "quitada": True}
-        if not nube.url_valida(url):
-            return {"error": "La dirección no es válida. Debe empezar con https:// (es la «URL de la aplicación web» de Google).",
-                    "campo": "url"}
+        if url != (cfg.get("nube_url") or ""):
+            cfg.pop("nube_url_fija", None)
         cfg["nube_url"] = url
         self.guardar_todo()
         self._nube = None
@@ -184,6 +199,8 @@ class Compartido:
             return self._err_nube(e)
         self.sesion = ses
         self._clave_mem = clave
+        if not ses["offline"]:
+            self._cfg_local()["nube_url_fija"] = True     # a partir de aquí solo el supervisor puede cambiar la dirección
         if ses["cambiar"]:
             return {"ok": True, "cambiar": True}
         return self._abrir_sesion(clave)
@@ -452,6 +469,10 @@ class Compartido:
                     self.guardar_todo()
                 finally:
                     self._en_sync = False
+            if self._config_pendiente and self.rol == "supervisor":      # primera vez: el webhook que ya tenía pasa al servidor
+                self._config_pendiente = False
+                cfg = self.datos["config"]
+                self._llamar("admin_config", bitrix_webhook=cfg.get("bitrix_webhook", ""), campo_campana=cfg.get("campo_campana", ""), timeout=60)
             return {"ok": True, "subidos": sum(1 for _, rs in hechos for r in rs if r.get("ok")), "cambio": cambio}
         except SinConexion as e:
             self._sync.update(error="Sin conexión: tus cambios se guardan y se enviarán al volver.", conectado=False)
@@ -509,7 +530,33 @@ class Compartido:
             if not lista:
                 self.datos["periodos"].pop(per, None)
         self._forzar.clear()
+        self._aplicar_config(resp.get("config"))
         return self._serializar() != antes
+
+    def _aplicar_config(self, srv):
+        """El webhook y el campo de campaña los manda el servidor: lo que fija el supervisor llega a todos al sincronizar."""
+        if not isinstance(srv, dict):
+            return
+        cfg = self.datos["config"]
+        if srv.get("bitrix_webhook"):
+            cfg["bitrix_webhook"] = srv["bitrix_webhook"]
+            cfg["campo_campana"] = srv.get("campo_campana") or "auto"
+        elif self.rol == "vendedor":
+            cfg.pop("bitrix_webhook", None)            # el supervisor lo quitó: se quita para todos
+        elif cfg.get("bitrix_webhook"):
+            self._config_pendiente = True              # el servidor aún no la tiene: el supervisor sube la suya
+
+    def nube_guardar_config(self, webhook, campo):
+        """Solo el supervisor: guarda el webhook en el servidor (queda para todos) y en su copia."""
+        if self.rol != "supervisor":
+            return {"error": "El webhook de Bitrix24 lo administra el supervisor y se aplica a todos.", "titulo": "No disponible"}
+        try:
+            self._llamar("admin_config", bitrix_webhook=webhook or "", campo_campana=campo or "", timeout=60)
+        except SinConexion:
+            return {"error": "Sin conexión con el servidor: el webhook se comparte con todos al guardarlo, inténtalo con internet."}
+        except ErrorNube as e:
+            return self._err_nube(e)
+        return {"ok": True}
 
     def _mezclar_hoja(self, lista, per, vid, filas, nombre, synced, rol):
         srv = {f[0]: f for f in filas}

@@ -186,7 +186,7 @@ const IngresoPag = {
   avisos(vacio, campana = '') { this.avisoMonto.textContent = vacio ? 'El vendedor no colocó el monto en la negociación' : ''; this.avisoCamp.textContent = campana || ''; },
   async leer(manual) {
     const lead = this.lead.value; if (!lead.trim()) { if (manual) { this.autoMsg.className = 'auto'; this.autoMsg.textContent = 'Pega primero el enlace o el ID del lead.'; } return; }
-    if (!this.bitrix) { if (manual) avisar('Configura el webhook en ⚙ Configuración → Conexión con Bitrix24.'); return; }
+    if (!this.bitrix) { if (manual) avisar(S.estado.nube && S.estado.nube.rol === 'vendedor' ? 'La conexión con Bitrix24 aún no está lista. Avisa al supervisor.' : 'Configura el webhook en ⚙ Configuración → Conexión con Bitrix24.'); return; }
     this.autoMsg.className = 'auto cargando'; vaciar(this.autoMsg).append(h('span', { class: 'giro' }), `Leyendo el lead en Bitrix24…`);
     const r = await API.leer_bitrix(lead);
     if (this.lead.value !== lead) return;        // cambio de lead mientras leia
@@ -372,22 +372,28 @@ const ConfigPag = {
   montar() { this.cont = h('div', { class: 'stagger' }); const c = cab('Configuración', 'Conexión, gráficas y datos', []); return h('div', { class: 'pag' }, c.el, this.cont); },
   async actualizar() {
     const r = await API.config(); const sec = (t, ay, ...c) => h('div', { class: 'card seccion' }, h('h2', null, t), h('p', { class: 'ayuda' }, ay), h('div', { class: 'cuerpo' }, c));
-    const hook = h('input', { type: 'text', value: r.webhook, placeholder: 'https://tuempresa.bitrix24.es/rest/1/clave/', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Webhook' });
-    const campo = h('input', { type: 'text', value: r.campo, style: { maxWidth: '260px' }, 'aria-label': 'Campo de campaña' });
+    const hook = h('input', { type: 'text', value: r.webhook, disabled: r.webhook_bloqueado, placeholder: 'https://tuempresa.bitrix24.es/rest/1/clave/', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Webhook' });
+    const campo = h('input', { type: 'text', value: r.campo, disabled: r.webhook_bloqueado, style: { maxWidth: '260px' }, 'aria-label': 'Campo de campaña' });
     const graficas = S.estado.areas_graficas.map((a) => h('div', { class: 'hl', style: { justifyContent: 'space-between', flexWrap: 'nowrap', margin: '6px 0' } }, h('span', null, a.label),
       h('div', { style: { width: '340px', maxWidth: '55%' } }, selectEl(S.estado.opciones_graficas[a.id], r.graficas[a.id], async (v) => { const x = await API.cambiar_grafica(a.id, v); if (x.error) return avisar(x.error); await refrescarEstado(); toast('Gráfica cambiada'); }, { 'aria-label': a.label }))));
     const estadoAct = h('span', { class: 'muted' }); const nb = S.estado.nube;
-    const srv = h('input', { type: 'text', value: nb.url, placeholder: 'https://script.google.com/macros/s/…/exec', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Dirección del servidor', disabled: nb.activo });
+    const srv = h('input', { type: 'text', value: nb.url, placeholder: 'https://script.google.com/macros/s/…/exec', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Dirección del servidor', disabled: nb.url_bloqueada || (nb.activo && nb.rol !== 'supervisor') });
+    const urlFija = nb.url_bloqueada || (nb.activo && nb.rol !== 'supervisor'); const esSup = nb.activo && nb.rol === 'supervisor';
     const compartido = sec('Trabajo compartido', nb.activo ? `Conectado como ${nb.nombre} (${nb.rol === 'supervisor' ? 'supervisor' : 'vendedor/a'}). Los cambios se envían solos; si no hay internet se guardan aquí y se envían al volver.` : 'Para que las vendedoras y el supervisor trabajen sobre los mismos leads, pega aquí la dirección del servidor (la «URL de la aplicación web» de Google). Déjala vacía para seguir trabajando solo en este equipo.',
-      h('label', { class: 'et' }, 'Dirección del servidor'), srv, h('div', { class: 'hl', style: { marginTop: '12px' } },
-        nb.activo ? boton('Cerrar sesión', () => Sync.salir()) : boton('Guardar', async () => { const x = await API.nube_guardar_url(srv.value); if (x.error) { srv.classList.add('malo'); setTimeout(() => srv.classList.remove('malo'), 1400); return avisar(x.error); } await refrescarEstado();
+      h('label', { class: 'et' }, 'Dirección del servidor'), srv,
+      urlFija ? h('p', { class: 'ayuda', style: { margin: '6px 0 0' } }, '🔒 Bloqueada en este equipo. Solo el supervisor puede cambiarla (iniciando sesión como supervisor).') : null,
+      h('div', { class: 'hl', style: { marginTop: '12px' } },
+        nb.activo ? boton('Cerrar sesión', () => Sync.salir()) : null,
+        esSup ? boton('Cambiar dirección', async () => { if (!(await confirmar('Se cerrará tu sesión para cambiar de servidor.\n\nLas vendedoras seguirán usando la dirección anterior hasta que alguien con acceso de supervisor se la cambie en su equipo.\n\n¿Continuar?', { titulo: 'Cambiar dirección', si: 'Cambiar' }))) return; const x = await API.nube_guardar_url(srv.value); if (x.error) { srv.classList.add('malo'); setTimeout(() => srv.classList.remove('malo'), 1400); return avisar(x.error); } await avisar('La dirección se cambió. Entra de nuevo con tu usuario.', 'Trabajo compartido'); location.reload(); }) : null,
+        nb.activo || urlFija ? null : boton('Guardar', async () => { const x = await API.nube_guardar_url(srv.value); if (x.error) { srv.classList.add('malo'); setTimeout(() => srv.classList.remove('malo'), 1400); return avisar(x.error); } await refrescarEstado();
           if (x.quitada) { await avisar('Trabajo compartido desactivado. Seguirás en modo local.'); return location.reload(); } await avisar((x.conexion ? 'Servidor encontrado.' : 'La dirección se guardó, pero no se pudo comprobar: ' + (x.aviso || '')) + '\n\nAhora te pedirá usuario y contraseña.', 'Trabajo compartido'); location.reload(); }, 'primario')));
     vaciar(this.cont).append(
       compartido,
-      sec('Conexión con Bitrix24', 'Con el webhook, al pegar un lead se llenan solos el monto, la campaña y el vendedor.',
+      r.webhook_bloqueado ? null            // el vendedor no ve nada de la conexión: la administra el supervisor
+      : sec('Conexión con Bitrix24', nb.activo ? 'Con el webhook, al pegar un lead se llenan solos el monto, la campaña y el vendedor. Lo que guardes aquí se aplica a todos los vendedores en su próxima sincronización.' : 'Con el webhook, al pegar un lead se llenan solos el monto, la campaña y el vendedor.',
         h('label', { class: 'et' }, 'Webhook de entrada'), hook, h('div', { style: { height: '10px' } }), h('label', { class: 'et' }, 'Campo de Bitrix24 con la campaña'), campo,
         h('p', { class: 'ayuda', style: { margin: '6px 0 12px' } }, 'Déjalo en «auto» para usar «Seleccione Campaña» y, si está vacío, «Campaña». Si no la encuentra, usa «Probar con un lead».'),
-        h('div', { class: 'hl' }, boton('Guardar', async () => { const x = await API.guardar_conexion(hook.value, campo.value); if (x.error) { hook.classList.add('malo'); setTimeout(() => hook.classList.remove('malo'), 1400); return avisar(x.error); } hook.value = x.webhook; await refrescarEstado(); await avisar(x.webhook ? 'Conexión guardada.' : 'Conexión desactivada (webhook vacío).'); }, 'primario'),
+        h('div', { class: 'hl' }, boton('Guardar', async () => { const x = await API.guardar_conexion(hook.value, campo.value); if (x.error) { hook.classList.add('malo'); setTimeout(() => hook.classList.remove('malo'), 1400); return avisar(x.error); } hook.value = x.webhook; await refrescarEstado(); await avisar(x.webhook ? (nb.activo ? 'Conexión guardada y compartida con todos los vendedores.' : 'Conexión guardada.') : 'Conexión desactivada (webhook vacío).'); }, 'primario'),
           boton('Probar con un lead', () => this.probar(hook.value)))),
       sec('Gráficas', 'Elige cómo se dibuja cada sección.', graficas),
       sec('Mis datos', 'Todo se guarda solo en tu computadora, en esta carpeta:', h('div', { class: 'leer-pre', style: { padding: '8px 12px', marginBottom: '12px', whiteSpace: 'normal', wordBreak: 'break-all' } }, r.ruta),

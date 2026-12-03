@@ -153,9 +153,34 @@ class PruebaCompartido(unittest.TestCase):
         ana.nube_sincronizar()
         self.assertEqual(n.meta_vigente(ana.datos, self.per, "V001")["mes"], 20000.0)
         self.assertEqual(n.meta_vigente(ana.datos, self.per, "V002")["mes"], 0.0)
+        # --- webhook y dirección del servidor: el supervisor decide, los vendedores lo reciben bloqueado
+        hook = "https://portal.bitrix24.es/rest/1/clave123/"
+        self.assertIn("error", ana.guardar_conexion(hook, "auto"))                      # la vendedora no lo cambia
+        self.assertTrue(ana.config()["webhook_bloqueado"])
+        self.assertEqual(ana.config()["webhook"], "")                                   # ni siquiera se le muestra
+        self.assertIn("error", sup.guardar_conexion("http://malo", "auto"))
+        self.assertTrue(sup.guardar_conexion(hook, "Campaña X")["ok"])
+        self.assertEqual(sup.config()["webhook"], hook)
+        self.assertFalse(sup.config()["webhook_bloqueado"])
+        ana.nube_sincronizar()
+        les.nube_sincronizar()
+        for v in (ana, les):                                                            # les llega solo, sin escribirlo
+            self.assertEqual(v.datos["config"]["bitrix_webhook"], hook)
+            self.assertEqual(v.datos["config"]["campo_campana"], "Campaña X")
+            self.assertTrue(v.config()["webhook_puesto"])
+        self.assertTrue(sup.guardar_conexion("", "auto")["ok"])                         # quitarlo también llega a todos
+        ana.nube_sincronizar()
+        self.assertNotIn("bitrix_webhook", ana.datos["config"])
+        self.assertTrue(sup.guardar_conexion(hook, "auto")["ok"])
+        self.assertIn("error", ana.nube_guardar_url("https://script.google.com/macros/s/otro/exec"))   # la dirección está bloqueada
+        self.assertTrue(ana.nube_resumen()["url_bloqueada"])
         # --- cerrar sesión y volver sin internet (solo con la contraseña correcta)
         self.assertTrue(ana.nube_salir()["ok"])
         self.assertEqual(ana.nube_resumen()["pantalla"], "login")
+        self.assertIn("error", ana.nube_guardar_url(""))                                # tras salir sigue bloqueada
+        self.assertTrue(ana.nube_resumen()["url_bloqueada"])
+        self.assertEqual(ana.nube_resumen()["url"], self.url)
+        self.assertFalse(sup.nube_resumen()["url_bloqueada"])
         self.assertNotIn("compartido", ana.datos)                               # volvió a su modo local
         ana._abrir_nube = sin_red
         ana._nube = None
