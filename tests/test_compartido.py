@@ -68,6 +68,9 @@ class PruebaCompartido(unittest.TestCase):
 
     def test_flujo_completo(self):
         sup = self.app("sup")
+        # --- datos que ya existían en este equipo (modo local, antes de actualizar): webhook y vendedores
+        self.assertTrue(sup.guardar_conexion("https://portal.bitrix24.es/rest/1/previo/", "auto")["ok"])
+        vend_previos = [dict(v) for v in sup.datos["vendedores"]]
         # --- supervisor: contraseña temporal -> cambio obligatorio
         self.assertEqual(sup.nube_resumen()["pantalla"], "login")
         self.assertIn("error", sup.nube_entrar("supervisor", "mala"))
@@ -83,6 +86,7 @@ class PruebaCompartido(unittest.TestCase):
         les_u = sup.nube_crear_usuario("lesly", "Lesly", "vendedor")
         self.assertTrue(ana_u["ok"] and les_u["ok"])
         self.assertEqual([v["nombre"] for v in sup.datos["vendedores"]], ["Ana López", "Lesly"])
+        self.assertEqual(sup.datos["config"]["bitrix_webhook"], "https://portal.bitrix24.es/rest/1/previo/")
         ana, les = self.app("ana"), self.app("lesly")
         for a, u, c in ((ana, "ana", ana_u["clave_temporal"]), (les, "lesly", les_u["clave_temporal"])):
             self.assertTrue(a.nube_entrar(u, c)["cambiar"])
@@ -216,6 +220,10 @@ class PruebaCompartido(unittest.TestCase):
         self.assertFalse(any(u["usuario"].startswith("temporal1") for u in sup.nube_usuarios()["usuarios"]))
         r = sup.nube_reset_clave("supervisor")                                         # reiniciar la propia es posible…
         self.assertTrue(r["ok"] and r["propia"])                                       # …y avisa para cerrar la sesión
+        # --- lo que había antes de entrar en modo compartido sigue intacto al salir
+        self.assertTrue(sup.nube_salir()["ok"])
+        self.assertEqual(sup.datos["config"]["bitrix_webhook"], "https://portal.bitrix24.es/rest/1/previo/")
+        self.assertEqual(sup.datos["vendedores"], vend_previos)
 
     def test_url_invalida_y_modo_local_intacto(self):
         a = self.app("local")

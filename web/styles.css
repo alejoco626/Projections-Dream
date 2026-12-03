@@ -328,3 +328,7 @@ a.enlace.sin:hover { background: none; }
 .clave-temp { font: 600 24px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; text-align: center; padding: 16px; margin: 12px 0; border-radius: 14px; background: var(--azul-palido); color: var(--azul); user-select: all; }
 @keyframes pulso { 50% { opacity: .35; } } @keyframes sube { from { opacity: 0; transform: translateY(10px); } } @keyframes aparece { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sync-punto.trabajo, .acceso-card { animation: none; } }
+
+/* El navegador de la ventana (Edge/WebView2) pinta su propio ojito en los campos de contraseña: se oculta para dejar solo el nuestro */
+input::-ms-reveal, input::-ms-clear { display: none; }
+input[type="password"]::-webkit-credentials-auto-fill-button, input::-webkit-credentials-auto-fill-button { display: none !important; visibility: hidden; pointer-events: none; }
