@@ -21,7 +21,16 @@ PUBLICOS = (
     "vaciar_periodo", "borrar_todo", "cuenta_periodo", "imp_plantilla", "imp_elegir", "imp_vista", "imp_aplicar",
     "exp_info", "exp_vista", "exp_exportar", "novedades_pendientes", "buscar_actualizacion",
     "descargar_actualizacion", "progreso_actualizacion", "instalar_actualizacion",
+    "nube_guardar_url", "nube_entrar", "nube_cambiar_clave", "nube_salir", "nube_sincronizar", "nube_sync_estado",
+    "nube_usuarios", "nube_crear_usuario", "nube_estado_usuario", "nube_reset_clave", "nube_hojas", "nube_crear_libro",
+    "nube_crear_hoja", "nube_baja_hoja",
 )
+
+# Llamadas lentas (red): no toman el candado general para no congelar al resto de la ventana.
+SIN_CANDADO = {"leer_bitrix", "probar_conexion", "buscar_actualizacion", "descargar_actualizacion", "progreso_actualizacion",
+               "instalar_actualizacion", "nube_guardar_url", "nube_entrar", "nube_cambiar_clave", "nube_salir",
+               "nube_sincronizar", "nube_sync_estado", "nube_usuarios", "nube_crear_usuario", "nube_estado_usuario",
+               "nube_reset_clave", "nube_hojas", "nube_crear_libro", "nube_crear_hoja", "nube_baja_hoja"}
 
 
 class Api:
@@ -39,7 +48,10 @@ class Api:
             try:
                 if nombre == "instalar_actualizacion":
                     return metodo(salir=self._salir)
-                return metodo(*args, **kw)
+                if nombre in SIN_CANDADO:
+                    return metodo(*args, **kw)
+                with self._svc._lock:     # la sincronización en segundo plano mezcla datos bajo este mismo candado
+                    return metodo(*args, **kw)
             except Exception as e:           # nunca dejar caer la pagina por un error de Python
                 traceback.print_exc()
                 return {"error": "Error inesperado: {}".format(e)}

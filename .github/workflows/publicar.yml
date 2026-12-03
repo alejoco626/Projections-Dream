@@ -24,6 +24,9 @@ jobs:
       - name: Instalar dependencias
         run: pip install pyinstaller pywebview
 
+      - name: Pruebas del servidor de Google (simulador en Node)
+        run: node servidor/prueba/pruebas.js
+
       - name: Ejecutar pruebas
         run: python -m unittest discover -s tests -t . -v
 

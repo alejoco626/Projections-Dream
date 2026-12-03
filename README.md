@@ -15,7 +15,8 @@ Las actualizaciones **nunca** tocan esos datos.
 pip install -r requirements.txt              # una sola vez (pywebview)
 python app_web.py                            # abrir la aplicación
 python dev_server.py                         # la misma interfaz en el navegador (http://127.0.0.1:8765/), para programar/probar
-python -m unittest discover -s tests -t .    # pruebas (no requieren pantalla)
+python -m unittest discover -s tests -t .    # pruebas (no requieren pantalla; las del modo compartido usan Node)
+node servidor/prueba/pruebas.js              # pruebas del servidor de Google (lo ejecuta en un simulador)
 ```
 
 | Archivo | Contenido |
@@ -25,6 +26,8 @@ python -m unittest discover -s tests -t .    # pruebas (no requieren pantalla)
 | `api.py` | Puente con la ventana: lista cerrada de métodos que la página puede llamar |
 | `app_web.py` | Abre la ventana pywebview, diálogos de archivo, aviso si falta WebView2 |
 | `web/` | La interfaz: `index.html`, `styles.css` (diseño y animaciones), `charts.js` (gráficas SVG), `paginas.js`, `dialogos.js`, `app.js` |
+| `nube.py`, `compartido.py` | Modo compartido: cliente del servidor, sesión, copia local y sincronización por diferencias |
+| `servidor/` | `Code.gs` (servidor en Google Apps Script), `LEEME.md` (instalación paso a paso) y `prueba/` (pruebas del servidor con Node) |
 | `dev_server.py` | Servidor local solo para desarrollo (no va dentro del `.exe`) |
 | `novedades.py` | Notas de cada versión para la ventana «Actualización» |
 | `actualizador.py` | Búsqueda, descarga (con SHA-256) e instalación de versiones nuevas desde GitHub Releases |
@@ -32,6 +35,13 @@ python -m unittest discover -s tests -t .    # pruebas (no requieren pantalla)
 | `instalador.iss` | Instalador de Inno Setup (el `AppId` no debe cambiar jamás) |
 | `.github/workflows/publicar.yml` | Pruebas, compilación con PyInstaller, prueba de que la ventana abre, instalador y release |
 | `tests/` | Pruebas de la lógica, del servicio/API y del actualizador |
+
+## Trabajo compartido (opcional)
+
+Las vendedoras cargan sus leads y el supervisor solo los verifica. Los datos viven en hojas de Google de la cuenta de la
+empresa (un libro por mes, una hoja por vendedor/a) y la app habla con ellas mediante un pequeño servidor en Apps Script
+con usuario y contraseña. Instalación en `servidor/LEEME.md`. Si no se configura la dirección del servidor, la app sigue
+funcionando solo en el equipo, como siempre.
 
 ## Publicar una versión nueva (actualización automática)
 

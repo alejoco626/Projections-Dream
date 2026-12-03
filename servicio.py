@@ -22,6 +22,7 @@ from datetime import date, datetime
 
 import actualizador
 import novedades
+from compartido import Compartido
 import nucleo as n
 from nucleo import (MESES, MESES_ABR, TIPOS_ORDEN, TIPO_LABEL, LABEL_TIPO, TODOS, TODAS, SIN_CAMP, VERSION_APP,
                     fm, pct, norm)
@@ -49,7 +50,7 @@ class DialogosVacios:
         pass
 
 
-class Servicio:
+class Servicio(Compartido):
     def __init__(self, ruta=n.DATA_FILE, dialogos=None):
         self.ui = dialogos or DialogosVacios()
         self.almacen = n.Almacen(ruta)
@@ -69,6 +70,7 @@ class Servicio:
         self._prog_act = {"pct": 0, "fin": False, "error": None, "ruta": None}
         self._pdfs = set()
         self._lock = threading.RLock()
+        self._cmp_init()
 
     # ------------------------------------------------------------------ estado
     def _serializar(self):
@@ -87,6 +89,8 @@ class Servicio:
             except OSError:
                 return False
             self._guardado = s
+            if self.modo_compartido and not self._en_sync:
+                self._despertar.set()
             return True
 
     def cerrar(self):
@@ -183,7 +187,7 @@ class Servicio:
             "areas_graficas": [{"id": a, "label": l} for a, l in n.GRAFICA_AREAS],
             "medidas": n.MEDIDAS, "n_regresos": len(self.datos.get("regresos", [])),
             "bitrix": bool(cfg.get("bitrix_webhook")), "hay_papelera": bool(self.papelera),
-            "borrador": cfg.get("borrador"), "aviso": self.aviso_carga, "empaquetado": bool(getattr(sys, "frozen", False)),
+            "borrador": cfg.get("borrador"), "aviso": self.aviso_carga, "nube": self.nube_resumen(), "empaquetado": bool(getattr(sys, "frozen", False)),
         }
 
     def fijar_vista(self, meses=None, anio=None, modo=None, semana=None, medida=None, mes_principal=None):
@@ -253,7 +257,7 @@ class Servicio:
         return {"id": r["id"], "n": pos, "fecha": d.strftime("%d/%m/%Y"), "fecha_iso": r["fecha"], "vend": r["vend"],
                 "vendedor": self.nombre(r["vend"]), "ci": next((v.get("ci", 0) for v in self.datos["vendedores"] if v["id"] == r["vend"]), 0),
                 "idlead": n.extraer_id(r["lead"]), "etq_id": n.etiqueta_id(r), "lead": r["lead"], "url": n.url_de(r),
-                "campana": r["campana"] or "", "monto": r["monto"], "tipo": r["tipo"]}
+                "campana": r["campana"] or "", "monto": r["monto"], "tipo": r["tipo"], "obs": r.get("obs") or ""}
 
     def historial(self, texto="", vendedor=TODOS, campana=TODAS, tipo=TODOS, col="n", inverso=False):
         regs = self.registros_vista()
@@ -298,7 +302,10 @@ class Servicio:
                     return clave, r
         return None, None
 
-    def marcar(self, ids, tipo):
+    def marcar(self, ids, tipo, obs=None):
+        v = self._veto("marcar")
+        if v:
+            return v
         if tipo not in TIPOS_ORDEN:
             return _err("Estado no válido.")
         ids = set(ids)
@@ -307,11 +314,16 @@ class Servicio:
             for r in lista:
                 if r["id"] in ids:
                     r["tipo"] = tipo
+                    if obs is not None:
+                        r["obs"] = str(obs)[:300]
                     k += 1
         self.guardar_todo()
         return {"ok": True, "n": k}
 
     def eliminar(self, ids):
+        v = self._veto("eliminar")
+        if v:
+            return v
         ids = set(ids)
         por = {}
         for clave, regs in self.datos["periodos"].items():
@@ -327,6 +339,9 @@ class Servicio:
         return {"ok": True, "n": sum(len(v) for v in por.values())}
 
     def deshacer(self):
+        v = self._veto("deshacer")
+        if v:
+            return v
         p = self.papelera
         if not p:
             return _err("No hay ninguna eliminación para deshacer.")
@@ -361,6 +376,9 @@ class Servicio:
         return {"ok": True, "filas": filas}
 
     def restaurar_regresos(self, rids):
+        v = self._veto("restaurar_regresos")
+        if v:
+            return v
         k = n.restaurar_regresos(self.datos, set(rids))
         self.guardar_todo()
         return {"ok": True, "n": k}
@@ -397,6 +415,9 @@ class Servicio:
 
     def guardar_proyeccion(self, f):
         """f = {fecha, asesor, lead, campana, monto, tipo(label), editando, confirmar_nombre}."""
+        v = self._veto("guardar_proyeccion")
+        if v:
+            return v
         if not self.datos["vendedores"]:
             return _err("Primero agrega al menos un vendedor en «Vendedores y metas».")
         try:
@@ -474,6 +495,18 @@ class Servicio:
         return {"ok": True, "filas": filas, "total": tot, "titulo_periodo": n.nombre_periodo(self.clave())}
 
     def guardar_vendedor(self, vid, nombre, mes, sem):
+        v = self._veto("guardar_vendedor")
+        if v:
+            return v
+        if self.modo_compartido:                 # en compartido solo se cambian las metas; los nombres viven en el servidor
+            if not vid:
+                return _err("Los vendedores nuevos se crean en «Hojas y usuarios».")
+            try:
+                m = n.parse_monto(mes) if str(mes or "").strip() else 0.0
+                sm = n.parse_monto(sem) if str(sem or "").strip() else None
+            except ValueError:
+                return _err("Las metas deben ser números (ejemplo: 20000).", "mes")
+            return self._guardar_metas_nube(vid, m, sm)
         nombre = n.canon_vendedor(nombre or "")
         if not nombre:
             return _err("Escribe el nombre del vendedor.", "nombre")
@@ -506,6 +539,9 @@ class Servicio:
                 "sem": "{:.2f}".format(m["sem"]) if m["sem"] else "", "titulo_periodo": n.nombre_periodo(self.clave())}
 
     def eliminar_vendedor(self, vid):
+        v = self._veto("eliminar_vendedor")
+        if v:
+            return v
         vs = self.datos["vendedores"]
         pos = next((i for i, v in enumerate(vs) if v["id"] == vid), None)
         if pos is None:
@@ -643,12 +679,18 @@ class Servicio:
         return {"ok": True, "id": did, "campos": filas[:30]}
 
     def vaciar_periodo(self):
+        v = self._veto("vaciar_periodo")
+        if v:
+            return v
         regs = self.registros
         if not regs:
             return _err("Este periodo no tiene proyecciones.")
         return self.eliminar([r["id"] for r in regs])
 
     def borrar_todo(self):
+        v = self._veto("borrar_todo")
+        if v:
+            return v
         k = sum(len(v) for v in self.datos["periodos"].values())
         if not k:
             return _err("No hay proyecciones guardadas.")
@@ -712,6 +754,9 @@ class Servicio:
                 "periodos": {n.nombre_periodo(k): v for k, v in sorted(r["periodos"].items())}}
 
     def imp_aplicar(self, mapa):
+        v = self._veto("imp_aplicar")
+        if v:
+            return v
         if not self._imp:
             return _err("Primero elige un archivo con «Elegir archivo…».")
         mapa = {k: int(v) for k, v in (mapa or {}).items() if v is not None and str(v) != "" and int(v) >= 0}
