@@ -22,14 +22,14 @@ PUBLICOS = (
     "descargar_actualizacion", "progreso_actualizacion", "instalar_actualizacion",
     "nube_guardar_url", "nube_entrar", "nube_cambiar_clave", "nube_salir", "nube_sincronizar", "nube_sync_estado",
     "nube_usuarios", "nube_crear_usuario", "nube_estado_usuario", "nube_reset_clave", "nube_hojas", "nube_crear_libro",
-    "nube_crear_hoja", "nube_baja_hoja",
+    "nube_crear_hoja", "nube_baja_hoja", "nube_borrar_usuario",
 )
 
 # Llamadas lentas (red): no toman el candado general para no congelar al resto de la ventana.
 SIN_CANDADO = {"leer_bitrix", "probar_conexion", "buscar_actualizacion", "descargar_actualizacion", "progreso_actualizacion",
                "instalar_actualizacion", "nube_guardar_url", "nube_entrar", "nube_cambiar_clave", "nube_salir",
                "nube_sincronizar", "nube_sync_estado", "nube_usuarios", "nube_crear_usuario", "nube_estado_usuario",
-               "nube_reset_clave", "nube_hojas", "nube_crear_libro", "nube_crear_hoja", "nube_baja_hoja"}
+               "nube_reset_clave", "nube_hojas", "nube_crear_libro", "nube_crear_hoja", "nube_baja_hoja", "nube_borrar_usuario"}
 
 
 class Api:

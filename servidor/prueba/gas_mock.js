@@ -44,7 +44,7 @@ function crear() {
     deleteSheet(h) { this.hojas = this.hojas.filter((x) => x !== h); }
   }
   const baseLibro = new Libro('Base');
-  const cache = new Map();
+  const cache = new Map(); const props = {};
   const sandbox = {
     console,
     SpreadsheetApp: { getActiveSpreadsheet: () => baseLibro, create: (n) => new Libro(n), openById: (id) => { if (!estado.libros[id]) throw new Error('no existe'); return estado.libros[id]; } },
@@ -52,6 +52,7 @@ function crear() {
       get: (k) => { const e = cache.get(k); if (!e) return null; if (e.exp < ahoraMs()) { cache.delete(k); return null; } return e.v; },
       put: (k, v, s) => cache.set(k, { v: String(v), exp: ahoraMs() + (s || 600) * 1000 }),
       remove: (k) => cache.delete(k) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ s, setMimeType() { return this; } }) },
     DriveApp: { getFileById: () => ({ getParents: () => ({ hasNext: () => false }), moveTo() {} }) },

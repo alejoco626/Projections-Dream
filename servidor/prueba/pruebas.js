@@ -25,7 +25,7 @@ let T = sup();
 let ana, lesly;
 ok('el supervisor crea vendedores con clave temporal y vid', () => {
   ana = call({ a: 'admin_crear_usuario', t: T, usuario: 'ana', nombre: 'Ana López', rol: 'vendedor' });
-  lesly = call({ a: 'admin_crear_usuario', t: T, usuario: 'lesly', nombre: 'Lesly', rol: 'vendedor' });
+  lesly = call({ a: 'admin_crear_usuario', t: T, usuario: 'lesly@dreamtravel.com.gt', nombre: 'Lesly', rol: 'vendedor' });
   assert.ok(ana.ok && ana.vid === 'V001' && lesly.vid === 'V002' && ana.clave_temporal.length >= 10);
   assert.ok(call({ a: 'admin_crear_usuario', t: T, usuario: 'ana', nombre: 'x', rol: 'vendedor' }).error.includes('existe'));
   assert.ok(call({ a: 'admin_crear_usuario', t: T, usuario: 'a b', nombre: 'x', rol: 'vendedor' }).error);
@@ -127,13 +127,43 @@ ok('la sesión vence a las 6 horas', () => {
   TA = call({ a: 'login', u: 'ana', p: 'AnaClave2026' }).token; T = sup(); TL = call({ a: 'login', u: 'lesly', p: 'LeslyClave2026' }).token;
 });
 ok('dar de baja a un usuario corta su sesión al instante; reiniciar clave obliga a cambiarla', () => {
-  assert.ok(call({ a: 'admin_estado_usuario', t: T, usuario: 'lesly', activo: false }).ok);
+  assert.ok(call({ a: 'admin_estado_usuario', t: T, usuario: 'lesly@dreamtravel.com.gt', activo: false }).ok);
   assert.strictEqual(call({ a: 'sync', t: TL, periodos: [] }).codigo, 'sesion');
   assert.strictEqual(call({ a: 'login', u: 'lesly', p: 'LeslyClave2026' }).codigo, 'credenciales');
-  call({ a: 'admin_estado_usuario', t: T, usuario: 'lesly', activo: true });
-  const rr = call({ a: 'admin_reset_clave', t: T, usuario: 'lesly' }); assert.ok(rr.clave_temporal);
+  call({ a: 'admin_estado_usuario', t: T, usuario: 'lesly@dreamtravel.com.gt', activo: true });
+  const rr = call({ a: 'admin_reset_clave', t: T, usuario: 'lesly@dreamtravel.com.gt' }); assert.ok(rr.clave_temporal);
   const l = call({ a: 'login', u: 'lesly', p: rr.clave_temporal }); assert.ok(l.cambiar);
   assert.ok(call({ a: 'admin_estado_usuario', t: T, usuario: 'supervisor', activo: false }).error.includes('ti mismo'));
+});
+ok('el usuario es un correo @dreamtravel.com.gt y se puede entrar escribiendo solo la primera parte', () => {
+  assert.strictEqual(ana.usuario, 'ana@dreamtravel.com.gt');
+  assert.ok(call({ a: 'login', u: 'ana', p: 'AnaClave2026' }).usuario === 'ana@dreamtravel.com.gt');
+  assert.ok(call({ a: 'login', u: 'ANA@DreamTravel.com.gt', p: 'AnaClave2026' }).ok);
+  assert.ok(call({ a: 'admin_crear_usuario', t: T, usuario: 'x@gmail.com', nombre: 'x', rol: 'vendedor' }).error.includes('dreamtravel'));
+});
+ok('borrar usuario: no a sí mismo, no al último supervisor, y su número de hoja nunca se reutiliza', () => {
+  assert.ok(call({ a: 'admin_borrar_usuario', t: T, usuario: 'supervisor' }).error.includes('ti mismo'));
+  assert.strictEqual(call({ a: 'admin_borrar_usuario', t: TA, usuario: 'lesly' }).codigo, 'permiso');
+  const z = call({ a: 'admin_crear_usuario', t: T, usuario: 'zeta', nombre: 'Zeta', rol: 'vendedor' }); assert.ok(z.ok);
+  const tz = call({ a: 'login', u: 'zeta', p: z.clave_temporal }).token;
+  assert.ok(call({ a: 'admin_borrar_usuario', t: T, usuario: 'zeta@dreamtravel.com.gt' }).ok);
+  assert.strictEqual(call({ a: 'sync', t: tz, periodos: [] }).codigo, 'sesion');
+  assert.strictEqual(call({ a: 'login', u: 'zeta', p: z.clave_temporal }).codigo, 'credenciales');
+  const w = call({ a: 'admin_crear_usuario', t: T, usuario: 'wilma', nombre: 'Wilma', rol: 'vendedor' }); assert.ok(w.vid !== z.vid);
+  assert.ok(call({ a: 'admin_borrar_usuario', t: T, usuario: 'wilma' }).ok);
+  assert.ok(call({ a: 'admin_borrar_usuario', t: T, usuario: 'nadie' }).error);
+  assert.ok(!g.base.getSheetByName('Usuarios').filas.some((f) => f[0] === 'wilma@dreamtravel.com.gt'));
+});
+ok('reiniciar la clave del supervisor (también la propia) y recuperarla desde el editor', () => {
+  const r = call({ a: 'admin_reset_clave', t: T, usuario: 'supervisor' }); assert.ok(r.ok && r.clave_temporal);
+  assert.ok(call({ a: 'login', u: 'supervisor', p: r.clave_temporal }).cambiar);
+  g.run('reiniciarSupervisor()'); const t2 = /Contraseña temporal: (\S+)/g; let m, ult; while ((m = t2.exec(g.estado.logs.join('\n')))) ult = m[1];
+  const l = call({ a: 'login', u: 'supervisor', p: ult }); assert.ok(l.ok && l.cambiar);
+  assert.ok(call({ a: 'cambiar_clave', t: l.token, actual: ult, nueva: 'Supervisor2026' }).ok); T = sup();
+});
+ok('admin_hojas con periodo solo abre ese libro', () => {
+  const r = call({ a: 'admin_hojas', t: T, periodo: '2026-12' }); assert.ok(r.ok && r.hojas.every((h) => h.periodo === '2026-12') && r.libros.length >= 1);
+  assert.deepStrictEqual(call({ a: 'admin_hojas', t: T, periodo: '2001-01' }).hojas, []);
 });
 ok('dar de baja una hoja la oculta y bloquea escribir; reactivarla la devuelve', () => {
   assert.ok(call({ a: 'admin_baja_hoja', t: T, periodo: '2026-12', vid: 'V001' }).ok);

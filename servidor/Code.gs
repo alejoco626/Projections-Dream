@@ -26,6 +26,7 @@ const ESTADOS = ['activa', 'perdida', 'exitosa'];
 const CAB_USUARIOS = ['usuario', 'nombre', 'rol', 'vid', 'sal', 'hash', 'activo', 'cambiar', 'creado', 'ultimo'];
 const MAX_INTENTOS = 5, BLOQUEO_SEG = 900, SESION_SEG = 21600, VUELTAS_HASH = 2000;
 const MAX_OPS = 500, MAX_PERIODOS = 12;
+const DOMINIO = '@dreamtravel.com.gt';
 
 /* ------------------------------------------------------------------ entrada */
 function doPost(e) {
@@ -54,12 +55,12 @@ const CON_SESION = {
   logout: logout, cambiar_clave: cambiarClave, sync: sincronizar,
   admin_usuarios: adminUsuarios, admin_crear_usuario: adminCrearUsuario, admin_estado_usuario: adminEstadoUsuario,
   admin_reset_clave: adminResetClave, admin_hojas: adminHojas, admin_crear_libro: adminCrearLibro,
-  admin_crear_hoja: adminCrearHoja, admin_baja_hoja: adminBajaHoja,
+  admin_crear_hoja: adminCrearHoja, admin_baja_hoja: adminBajaHoja, admin_borrar_usuario: adminBorrarUsuario,
 };
 const SOLO_SUPERVISOR = ['admin_usuarios', 'admin_crear_usuario', 'admin_estado_usuario', 'admin_reset_clave', 'admin_hojas',
-  'admin_crear_libro', 'admin_crear_hoja', 'admin_baja_hoja'];
+  'admin_crear_libro', 'admin_crear_hoja', 'admin_baja_hoja', 'admin_borrar_usuario'];
 const ESCRIBEN = ['cambiar_clave', 'admin_crear_usuario', 'admin_estado_usuario', 'admin_reset_clave', 'admin_crear_libro',
-  'admin_crear_hoja', 'admin_baja_hoja'];
+  'admin_crear_hoja', 'admin_baja_hoja', 'admin_borrar_usuario'];
 
 function despachar(d) {
   if (!d || typeof d !== 'object' || typeof d.a !== 'string') throw err('Solicitud no válida.');
@@ -143,16 +144,33 @@ function bitacora(usuario, accion, detalle) {
 }
 
 /* ------------------------------------------------------------------ usuarios y sesión */
-function usuarios() { return filas(hoja(H_USUARIOS, CAB_USUARIOS)); }
+/* La tabla de usuarios se guarda 5 minutos en la memoria de Google para no releer la hoja en cada petición.
+   Todo cambio hecho por este script la suelta al instante (soltarUsuarios). */
+const K_TABLA = 'tabla_usuarios';
+function tablaUsuarios() {
+  const c = CacheService.getScriptCache();
+  const s = c.get(K_TABLA);
+  if (s) { try { return JSON.parse(s); } catch (x) {} }
+  const v = hoja(H_USUARIOS, CAB_USUARIOS).getDataRange().getValues();
+  try { c.put(K_TABLA, JSON.stringify(v), 300); } catch (x) {}
+  return v;
+}
+function soltarUsuarios() { CacheService.getScriptCache().remove(K_TABLA); }
+function usuarios() { return tablaUsuarios().slice(1); }
 function buscarUsuario(u) {
-  const h = hoja(H_USUARIOS, CAB_USUARIOS);
-  const v = h.getDataRange().getValues();
-  for (let i = 1; i < v.length; i++) if (norm(v[i][0]) === norm(u)) return { fila: i + 1, v: v[i], hoja: h };
+  const v = tablaUsuarios();
+  for (let i = 1; i < v.length; i++) if (norm(v[i][0]) === norm(u)) return { fila: i + 1, v: v[i] };
   return null;
 }
-function ponerUsuario(fila, cambios) {
+/* Los usuarios son correos @dreamtravel.com.gt; quien escribe solo la primera parte entra igual. */
+function buscarUsuarioFlexible(u) {
+  return buscarUsuario(u) || (u.indexOf('@') < 0 ? buscarUsuario(u + DOMINIO) : null);
+}
+function usuarioValido(u) { return /^[a-z0-9._-]{3,30}$/.test(u) || /^[a-z0-9._-]{2,30}@dreamtravel\.com\.gt$/.test(u); }
+function ponerUsuario(fila, cambios, sinSoltar) {
   const h = hoja(H_USUARIOS, CAB_USUARIOS);
   Object.keys(cambios).forEach(function (k) { h.getRange(fila, CAB_USUARIOS.indexOf(k) + 1).setValue(cambios[k]); });
+  if (!sinSoltar) soltarUsuarios();
 }
 function publico(v) {
   return { usuario: v[0], nombre: v[1], rol: v[2], vid: v[3], activo: v[6] === 'SI', cambiar: v[7] === 'SI', creado: v[8], ultimo: v[9] };
@@ -161,14 +179,14 @@ function publico(v) {
 function ping() { return { ok: true, version: VERSION_SERVIDOR, hora: ahora() }; }
 
 function login(d) {
-  const u = norm(d.u);
+  let u = norm(d.u);
   const p = String(d.p || '');
   if (!u || !p || u.length > 60 || p.length > 100) throw err('Escribe usuario y contraseña.');
   const cache = CacheService.getScriptCache();
   const kInt = 'ni_' + u.replace(/[^a-z0-9._-]/g, '_').slice(0, 60);
   const n = parseInt(cache.get(kInt) || '0', 10);
   if (n >= MAX_INTENTOS) { bitacora(u, 'login_bloqueado', ''); throw err('Cuenta bloqueada por intentos fallidos. Intenta de nuevo en 15 minutos.', 'bloqueo'); }
-  const f = buscarUsuario(u);
+  const f = buscarUsuarioFlexible(u);
   let ok = false;
   if (f) { ok = f.v[6] === 'SI' && iguales(hashClave(p, String(f.v[4])), String(f.v[5])); }
   else hashClave(p, 'sal-falsa');   // mismo tiempo de respuesta exista o no el usuario
@@ -180,8 +198,8 @@ function login(d) {
   cache.remove(kInt);
   const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   cache.put('t_' + token, f.v[0], SESION_SEG);
-  ponerUsuario(f.fila, { ultimo: ahora() });
-  bitacora(u, 'login', '');
+  ponerUsuario(f.fila, { ultimo: ahora() }, true);
+  bitacora(norm(f.v[0]), 'login', '');
   const pu = publico(f.v);
   return { ok: true, token: token, usuario: pu.usuario, nombre: pu.nombre, rol: pu.rol, vid: pu.vid, cambiar: pu.cambiar, expira_seg: SESION_SEG };
 }
@@ -217,45 +235,67 @@ function cambiarClave(d, s) {
 
 /* ------------------------------------------------------------------ administración (solo supervisor) */
 function adminUsuarios() {
-  return { ok: true, usuarios: usuarios().filter(function (v) { return v[0]; }).map(publico) };
+  const v = hoja(H_USUARIOS, CAB_USUARIOS).getDataRange().getValues().slice(1);     // lectura directa: aquí sí se quiere el «último acceso» al día
+  return { ok: true, usuarios: v.filter(function (x) { return x[0]; }).map(publico) };
 }
 
 function siguienteVid() {
   let max = 0;
   usuarios().forEach(function (v) { const m = /^V(\d+)$/.exec(String(v[3])); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-  return 'V' + ('000' + (max + 1)).slice(-3);
+  // el número nunca se reutiliza, ni aunque se borre el último usuario: la hoja de un ID viejo conserva sus leads
+  const prop = PropertiesService.getScriptProperties();
+  const sig = Math.max(max, parseInt(prop.getProperty('ultimo_vid') || '0', 10)) + 1;
+  prop.setProperty('ultimo_vid', String(sig));
+  return 'V' + ('000' + sig).slice(-3);
 }
 
 function adminCrearUsuario(d, s) {
-  const u = norm(d.usuario), nombre = texto(d.nombre, 60).trim(), rol = d.rol === 'supervisor' ? 'supervisor' : 'vendedor';
-  if (!/^[a-z0-9._-]{3,30}$/.test(u)) throw err('El usuario debe tener de 3 a 30 letras, números, punto, guion o guion bajo (sin espacios ni tildes).');
+  let u = norm(d.usuario);
+  if (u.indexOf('@') < 0) u += DOMINIO;       // basta escribir la primera parte del correo
+  const nombre = texto(d.nombre, 60).trim(), rol = d.rol === 'supervisor' ? 'supervisor' : 'vendedor';
+  if (!usuarioValido(u)) throw err('El usuario debe ser un correo @dreamtravel.com.gt: letras, números, punto, guion o guion bajo (sin espacios ni tildes).');
   if (!nombre) throw err('Escribe el nombre.');
   if (buscarUsuario(u)) throw err('Ese usuario ya existe.');
   const temp = aleatorio(10) + '7';
   const sal = aleatorio(16);
   const vid = rol === 'vendedor' ? siguienteVid() : '';
   anexar(hoja(H_USUARIOS, CAB_USUARIOS), [u, nombre, rol, vid, sal, hashClave(temp, sal), 'SI', 'SI', ahora(), '']);
+  soltarUsuarios();
   bitacora(s.usuario, 'usuario_creado', u + ' (' + rol + ')');
   return { ok: true, usuario: u, vid: vid, clave_temporal: temp };
 }
 
 function adminEstadoUsuario(d, s) {
-  const f = buscarUsuario(d.usuario);
+  const f = buscarUsuarioFlexible(norm(d.usuario));
   if (!f) throw err('No existe ese usuario.');
-  if (norm(d.usuario) === norm(s.usuario)) throw err('No puedes darte de baja a ti mismo.');
+  if (norm(f.v[0]) === norm(s.usuario)) throw err('No puedes darte de baja a ti mismo.');
   ponerUsuario(f.fila, { activo: d.activo ? 'SI' : 'NO' });
   bitacora(s.usuario, d.activo ? 'usuario_alta' : 'usuario_baja', norm(d.usuario));
   return { ok: true };
 }
 
 function adminResetClave(d, s) {
-  const f = buscarUsuario(d.usuario);
+  const f = buscarUsuarioFlexible(norm(d.usuario));
   if (!f) throw err('No existe ese usuario.');
   const temp = aleatorio(10) + '7', sal = aleatorio(16);
   ponerUsuario(f.fila, { sal: sal, hash: hashClave(temp, sal), cambiar: 'SI' });
   CacheService.getScriptCache().remove('ni_' + norm(d.usuario).replace(/[^a-z0-9._-]/g, '_').slice(0, 60));
   bitacora(s.usuario, 'clave_reiniciada', norm(d.usuario));
   return { ok: true, clave_temporal: temp };
+}
+
+function adminBorrarUsuario(d, s) {
+  const f = buscarUsuarioFlexible(norm(d.usuario));
+  if (!f) throw err('No existe ese usuario.');
+  if (norm(f.v[0]) === norm(s.usuario)) throw err('No puedes borrarte a ti mismo.');
+  if (f.v[2] === 'supervisor' && f.v[6] === 'SI') {
+    const otros = usuarios().filter(function (v) { return v[0] && v[2] === 'supervisor' && v[6] === 'SI' && norm(v[0]) !== norm(d.usuario); });
+    if (!otros.length) throw err('Debe quedar al menos un supervisor activo.');
+  }
+  hoja(H_USUARIOS, CAB_USUARIOS).deleteRow(f.fila);
+  soltarUsuarios();
+  bitacora(s.usuario, 'usuario_borrado', norm(d.usuario) + ' (hoja ' + (f.v[3] || '-') + ' se conserva)');
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ libros y pestañas */
@@ -353,9 +393,11 @@ function adminBajaHoja(d, s) {
 
 function oculta(h) { try { return h.isSheetHidden(); } catch (x) { return false; } }
 
-function adminHojas() {
+function adminHojas(d) {
   const m = libros(), out = [];
+  const solo = d && periodoValido(d.periodo) ? String(d.periodo) : null;     // con un periodo solo se abre ese libro (más rápido)
   Object.keys(m).sort().forEach(function (p) {
+    if (solo && p !== solo) return;
     let lib = null;
     try { lib = SpreadsheetApp.openById(m[p].id); } catch (x) { return; }
     lib.getSheets().forEach(function (h) {
@@ -511,7 +553,24 @@ function configurar() {
   if (buscarUsuario('supervisor')) { Logger.log('Ya existe el usuario «supervisor». No se cambió nada.'); return; }
   const temp = aleatorio(10) + '7', sal = aleatorio(16);
   anexar(hoja(H_USUARIOS, CAB_USUARIOS), ['supervisor', 'Supervisor', 'supervisor', '', sal, hashClave(temp, sal), 'SI', 'SI', ahora(), '']);
+  soltarUsuarios();
   const sobra = base().getSheetByName('Hoja 1') || base().getSheetByName('Sheet1');
   if (sobra && base().getSheets().length > 1) { try { base().deleteSheet(sobra); } catch (x) {} }
   Logger.log('Listo. Usuario: supervisor   Contraseña temporal: ' + temp + '   (la app te pedirá cambiarla)');
+}
+
+/**
+ * Si el supervisor olvida su contraseña: elige esta función arriba (en lugar de «configurar») y pulsa Ejecutar.
+ * Devuelve una contraseña temporal nueva en Ver > Registros de ejecución. Sirve para el usuario «supervisor»
+ * o para el correo de supervisor que pongas en la primera línea.
+ */
+function reiniciarSupervisor() {
+  const usuario = 'supervisor';          // cambia esto por el correo si tu supervisor tiene uno, por ejemplo 'ana@dreamtravel.com.gt'
+  const f = buscarUsuario(usuario);
+  if (!f) { Logger.log('No existe el usuario «' + usuario + '». Revisa la hoja Usuarios.'); return; }
+  const temp = aleatorio(10) + '7', sal = aleatorio(16);
+  ponerUsuario(f.fila, { sal: sal, hash: hashClave(temp, sal), cambiar: 'SI', activo: 'SI' });
+  CacheService.getScriptCache().remove('ni_' + norm(usuario).replace(/[^a-z0-9._-]/g, '_').slice(0, 60));
+  bitacora('manual', 'supervisor_reiniciado', usuario);
+  Logger.log('Listo. Usuario: ' + usuario + '   Contraseña temporal: ' + temp + '   (la app te pedirá cambiarla)');
 }

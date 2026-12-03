@@ -26,6 +26,7 @@ from nube import ErrorNube, SinConexion
 
 INTERVALO_SEG = 60
 LOTE = 200
+DOMINIO_USUARIOS = "@dreamtravel.com.gt"
 VETO = {
     "vendedor": {"marcar": "Solo el supervisor verifica el estado de los leads.",
                  "guardar_vendedor": "Solo el supervisor cambia las metas.",
@@ -172,7 +173,7 @@ class Compartido:
             ses = {"usuario": r["usuario"], "nombre": r["nombre"], "rol": r["rol"], "vid": r.get("vid") or "",
                    "token": r["token"], "offline": False, "cambiar": bool(r.get("cambiar"))}
         except SinConexion:
-            acc = self._leer_acceso(u)
+            acc = self._leer_acceso(u) or (self._leer_acceso(u + DOMINIO_USUARIOS) if "@" not in u else None)
             if not acc or acc.get("url") != self._url():
                 return {"error": "Sin conexión con el servidor. La primera vez que entras en este equipo necesitas internet."}
             if not nube.verificar_acceso(clave, acc["acceso"]):
@@ -327,37 +328,48 @@ class Compartido:
     def nube_crear_usuario(self, usuario, nombre, rol):
         r = self._admin("admin_crear_usuario", usuario=usuario, nombre=nombre, rol=rol)
         if r.get("ok"):
-            self.nube_sincronizar()
+            self.nube_sincronizar(esperar=True)
         return r
 
     def nube_estado_usuario(self, usuario, activo):
         r = self._admin("admin_estado_usuario", usuario=usuario, activo=bool(activo))
         if r.get("ok"):
-            self.nube_sincronizar()
+            self.nube_sincronizar(esperar=True)
         return r
 
     def nube_reset_clave(self, usuario):
-        return self._admin("admin_reset_clave", usuario=usuario)
+        r = self._admin("admin_reset_clave", usuario=usuario)
+        if r.get("ok") and self.sesion:
+            propio = (usuario or "").strip().lower() in (self.sesion["usuario"], self.sesion["usuario"].split("@")[0])
+            if propio:           # al reiniciar la suya, la sesión actual ya no sirve: la pantalla debe cerrar sesión
+                r["propia"] = True
+        return r
 
-    def nube_hojas(self):
-        return self._admin("admin_hojas")
+    def nube_borrar_usuario(self, usuario):
+        r = self._admin("admin_borrar_usuario", usuario=usuario)
+        if r.get("ok"):
+            self.nube_sincronizar(esperar=True)
+        return r
+
+    def nube_hojas(self, periodo=None):
+        return self._admin("admin_hojas", periodo=periodo) if periodo else self._admin("admin_hojas")
 
     def nube_crear_libro(self, periodo):
         r = self._admin("admin_crear_libro", periodo=periodo)
         if r.get("ok"):
-            self.nube_sincronizar()
+            self.nube_sincronizar(esperar=True)
         return r
 
     def nube_crear_hoja(self, periodo, vid):
         r = self._admin("admin_crear_hoja", periodo=periodo, vid=vid)
         if r.get("ok"):
-            self.nube_sincronizar()
+            self.nube_sincronizar(esperar=True)
         return r
 
     def nube_baja_hoja(self, periodo, vid):
         r = self._admin("admin_baja_hoja", periodo=periodo, vid=vid)
         if r.get("ok"):
-            self.nube_sincronizar()
+            self.nube_sincronizar(esperar=True)
         return r
 
     def _guardar_metas_nube(self, vid, mes, sem):
@@ -405,10 +417,12 @@ class Compartido:
         return sorted(pers, reverse=True)[:12]
 
     # ------------------------------------------------------------------ sincronizar
-    def nube_sincronizar(self):
+    def nube_sincronizar(self, esperar=False):
+        """esperar=True: tras una acción del supervisor se espera a que acabe la sincronización en curso (si la hay) para
+        que la pantalla vea enseguida lo recién creado, en vez de saltarse la sincronización."""
         if not self.modo_compartido:
             return {"error": "No hay sesión compartida abierta."}
-        if not self._sync_lock.acquire(blocking=False):
+        if not self._sync_lock.acquire(blocking=bool(esperar), timeout=90 if esperar else -1):
             return {"ok": True, "ocupado": True}
         self._sync["ocupado"] = True
         try:

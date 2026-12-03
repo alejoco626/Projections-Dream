@@ -349,7 +349,7 @@ const ReportesPag = {
 const AjustesPag = {
   id: 'ajustes', titulo: 'Vendedores y metas', skeleton: 'tabla',
   montar() {
-    this.tabla = Tabla({ multi: false, alto: 440, vacio: 'Aún no hay vendedores. Pulsa «Agregar vendedor».', onDbl: (f) => this.editar(f.id), onSel: (s) => this.sel(s), id: (f) => f.id,
+    this.tabla = Tabla({ multi: false, alto: 440, vacio: Nube.activo() ? 'Aún no hay vendedores. Créalos en «Hojas y usuarios».' : 'Aún no hay vendedores. Pulsa «Agregar vendedor».', onDbl: (f) => this.editar(f.id), onSel: (s) => this.sel(s), id: (f) => f.id,
       cols: [{ id: 'nombre', t: 'Vendedor', render: (f) => (f.total ? 'TOTAL' : vendPunto({ vendedor: f.nombre, ci: f.ci })) }, { id: 'mes', t: 'Meta mensual', cls: 'd', render: (f) => fm(f.mes) },
         { id: 'sem', t: 'Meta semanal', cls: 'd', render: (f) => (f.sem ? fm(f.sem) : `auto (${fm(f.sem_auto)})`) }, { id: 'n', t: 'Proyecciones', cls: 'c' }], filaClase: (f) => (f.total ? 'total' : '') });
     this.bs = { ed: boton('Editar', () => this.editar(), ''), del: boton('Eliminar', () => this.eliminar(), 'rojo') };

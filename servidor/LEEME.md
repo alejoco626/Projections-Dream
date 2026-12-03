@@ -42,3 +42,10 @@ Pega el nuevo `Code.gs` → **Implementar → Administrar implementaciones → �
 - Todo lo recibido se valida y se guarda como texto plano (sin fórmulas). Hay una hoja **Bitacora** con accesos y cambios.
 - Las hojas llevan protección de advertencia. **No compartas ni abras las hojas** con nadie más: con una sola cuenta de Google, esa protección avisa pero no impide a quien tenga acceso a la cuenta.
 - Guarda bien el acceso a la cuenta de Google de la empresa: quien entre a ella ve todo.
+
+## Usuarios y contraseñas olvidadas
+
+- Los usuarios son correos de la empresa (`nombre@dreamtravel.com.gt`). En la app basta escribir la primera parte; al entrar también.
+- El supervisor puede **reiniciar la contraseña** de cualquiera (incluido otro supervisor, o la propia) y **borrar** usuarios en «Hojas y usuarios». Los leads de un usuario borrado se conservan en las hojas de Google y su número de hoja nunca se reutiliza.
+- Si el único supervisor olvida su contraseña: en Apps Script elige la función `reiniciarSupervisor` y pulsa Ejecutar; la contraseña temporal sale en «Registro de ejecución».
+- Cada vez que cambies `Code.gs` hay que publicar de nuevo: Implementar → Administrar implementaciones → lápiz → Versión: «Nueva versión» → Implementar. La dirección no cambia.

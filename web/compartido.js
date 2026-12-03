@@ -26,7 +26,7 @@ const Acceso = {
     return { inp, caja: h('div', { class: 'clave-caja' }, inp, ojo) };
   },
   entrar(raiz, fin) {
-    const usu = h('input', { type: 'text', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'none', placeholder: 'tu usuario', 'aria-label': 'Usuario' });
+    const usu = h('input', { type: 'text', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'none', placeholder: 'tu correo, ej. ana@dreamtravel.com.gt', 'aria-label': 'Usuario' });
     const c = this.clave('tu contraseña', 'Contraseña'); const err = h('div', { class: 'acceso-error', role: 'alert' });
     const btn = boton('Entrar', null, 'primario grande'); const campos = { usuario: usu, clave: c.inp };
     const enviar = enCurso(btn, async () => {
@@ -102,10 +102,20 @@ const Sync = {
 };
 
 /* ------------------------------------------------------------------ Hojas y usuarios (supervisor) */
-function claveTemporal(titulo, texto, clave) {
-  const caja = h('div', { class: 'clave-temp' }, clave);
-  return modal({ titulo, ancho: 480, cuerpo: [h('p', null, texto), caja, h('p', { class: 'muted', style: { fontSize: '12.5px' } }, 'Se muestra una sola vez. La persona tendrá que cambiarla al entrar.')],
-    botones: [{ texto: 'Copiar', fn: async () => { try { await navigator.clipboard.writeText(clave); toast('Copiada'); } catch (e) { toast('No se pudo copiar; anótala.', { err: true }); } } }, { texto: 'Listo', tipo: 'primario', valor: true }] });
+/* Copia al portapapeles. Dentro de la ventana de escritorio navigator.clipboard puede no estar disponible: se prueba también
+   con un cuadro de texto temporal. Devuelve true si se copió. */
+async function copiarTexto(texto) {
+  try { if (navigator.clipboard && window.isSecureContext !== false) { await navigator.clipboard.writeText(texto); return true; } } catch (e) { /* se prueba el otro camino */ }
+  const t = h('textarea', { readonly: true, style: { position: 'fixed', left: '-9999px', top: '0', opacity: '0' } }, texto);
+  document.body.appendChild(t); t.focus(); t.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  t.remove(); return ok;
+}
+function claveTemporal(titulo, texto, usuario, clave) {
+  const filaDato = (et, v) => h('div', { class: 'cred-fila' }, h('span', { class: 'cred-et' }, et), h('span', { class: 'clave-temp cred-val', onclick: (e) => { const r = document.createRange(); r.selectNodeContents(e.currentTarget); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }, v));
+  const credenciales = `Usuario: ${usuario}\nContraseña temporal: ${clave}`;
+  return modal({ titulo, ancho: 520, cuerpo: [h('p', null, texto), filaDato('Usuario', usuario), filaDato('Contraseña', clave), h('p', { class: 'muted', style: { fontSize: '12.5px' } }, 'Se muestra una sola vez. La persona tendrá que cambiar la contraseña al entrar.')],
+    botones: [{ texto: 'Copiar usuario y contraseña', fn: async () => { toast((await copiarTexto(credenciales)) ? 'Copiado: usuario y contraseña' : 'No se pudo copiar; selecciona el texto y cópialo con Ctrl+C.', { err: false }); } }, { texto: 'Listo', tipo: 'primario', valor: true }] });
 }
 const mesLargo = (p) => { const [a, m] = p.split('-'); return S.estado.meses[+m - 1] + ' ' + a; };
 
@@ -116,25 +126,27 @@ const HojasPag = {
     this.tU = Tabla({ multi: false, alto: 300, vacio: 'Todavía no hay usuarios.', onSel: (s) => this.selU(s), id: (f) => f.usuario,
       cols: [{ id: 'usuario', t: 'Usuario' }, { id: 'nombre', t: 'Nombre' }, { id: 'rol', t: 'Rol', render: (f) => (f.rol === 'supervisor' ? 'Supervisor' : 'Vendedor/a') }, { id: 'vid', t: 'ID hoja', cls: 'c', render: (f) => f.vid || '—' },
         { id: 'activo', t: 'Estado', render: (f) => h('span', { class: 'etq ' + (f.activo ? 'exitosa' : 'perdida') }, f.activo ? 'Activo' : 'De baja') }, { id: 'ultimo', t: 'Último acceso', cls: 'c', render: (f) => f.ultimo || 'Nunca' }] });
-    this.bu = { nuevo: boton('Nuevo usuario', () => this.nuevoUsuario(), 'primario'), reset: boton('Reiniciar contraseña', () => this.reset()), baja: boton('Dar de baja', () => this.alternar(), 'rojo') };
+    this.bu = { nuevo: boton('Nuevo usuario', () => this.nuevoUsuario(), 'primario'), reset: boton('Reiniciar contraseña', () => this.reset()), baja: boton('Dar de baja', () => this.alternar(), 'rojo'), borrar: boton('Borrar usuario', () => this.borrar(), 'rojo') };
     this.tH = Tabla({ multi: false, alto: 300, vacio: 'Este mes todavía no tiene hojas. Pulsa «Crear libro del mes».', onSel: (s) => this.selH(s), id: (f) => f.vid,
       cols: [{ id: 'nombre', t: 'Vendedor/a', render: (f) => f.nombre }, { id: 'vid', t: 'Hoja', cls: 'c' }, { id: 'filas', t: 'Leads', cls: 'c' }, { id: 'baja', t: 'Estado', render: (f) => h('span', { class: 'etq ' + (f.baja ? 'perdida' : 'exitosa') }, f.baja ? 'De baja' : 'Activa') }] });
-    this.selPer = h('select', { 'aria-label': 'Periodo' }); this.selPer.addEventListener('change', () => { this.per = this.selPer.value; this.pintarHojas(); });
+    this.selPer = h('select', { 'aria-label': 'Periodo' }); this.selPer.addEventListener('change', async () => { this.per = this.selPer.value; this.tH.set([]); const hj = await API.nube_hojas(this.per); if (hj.error) return avisar(hj.error); this.hojas = hj.hojas; this.pintarHojas(); });
     this.bh = { libro: boton('Crear libro del mes', () => this.crearLibro(), 'primario'), baja: boton('Dar de baja la hoja', () => this.bajaHoja(), 'rojo'), alta: boton('Reactivar hoja', () => this.altaHoja()) };
     this.cU = cab('Hojas y usuarios', 'Quién puede entrar y qué hojas existen cada mes', []);
     this.selU([]); this.selH([]);
     return h('div', { class: 'pag' }, this.cU.el,
-      h('div', { class: 'card seccion' }, h('h2', null, 'Usuarios'), h('p', { class: 'ayuda' }, 'Cada vendedor/a entra con su usuario y contraseña y solo ve sus propios leads. Tú ves todo y verificas.'), h('div', { class: 'card tabla-caja', style: { boxShadow: 'none' } }, this.tU.el), h('div', { class: 'hl', style: { marginTop: '12px' } }, this.bu.nuevo, this.bu.reset, this.bu.baja)),
+      h('div', { class: 'card seccion' }, h('h2', null, 'Usuarios'), h('p', { class: 'ayuda' }, 'Cada vendedor/a entra con su usuario y contraseña y solo ve sus propios leads. Tú ves todo y verificas.'), h('div', { class: 'card tabla-caja', style: { boxShadow: 'none' } }, this.tU.el), h('div', { class: 'hl', style: { marginTop: '12px' } }, this.bu.nuevo, this.bu.reset, this.bu.baja, this.bu.borrar)),
       h('div', { class: 'card seccion' }, h('h2', null, 'Hojas de cada mes'), h('p', { class: 'ayuda' }, 'Cada mes se crea un libro nuevo en Google con una hoja por vendedor/a, para que no se acumulen los datos. Una hoja dada de baja deja de recibir leads, pero conserva lo que tenía.'),
         h('div', { class: 'hl', style: { marginBottom: '12px' } }, h('div', { style: { width: '220px' } }, this.selPer), this.bh.libro, this.bh.baja, this.bh.alta), h('div', { class: 'card tabla-caja', style: { boxShadow: 'none' } }, this.tH.el)));
   },
-  selU(s) { if (!this.bu) return; const f = s.length ? this.tU.filas.find((x) => x.usuario === s[0]) : null; this.bu.reset.disabled = !f; this.bu.baja.disabled = !f || f.usuario === S.estado.nube.usuario; this.bu.baja.textContent = f && !f.activo ? 'Dar de alta' : 'Dar de baja'; this.bu.baja.className = 'btn ' + (f && !f.activo ? '' : 'rojo'); },
+  selU(s) { if (!this.bu) return; const f = s.length ? this.tU.filas.find((x) => x.usuario === s[0]) : null; this.bu.reset.disabled = !f; this.bu.borrar.disabled = !f || f.usuario === S.estado.nube.usuario; this.bu.baja.disabled = !f || f.usuario === S.estado.nube.usuario; this.bu.baja.textContent = f && !f.activo ? 'Dar de alta' : 'Dar de baja'; this.bu.baja.className = 'btn ' + (f && !f.activo ? '' : 'rojo'); },
   selH(s) { if (!this.bh) return; const f = s.length ? this.tH.filas.find((x) => x.vid === s[0]) : null; this.bh.baja.disabled = !f || f.baja; this.bh.alta.disabled = !f || !f.baja; },
   async actualizar() {
-    const [u, hj] = await Promise.all([API.nube_usuarios(), API.nube_hojas()]); if (u.error) return avisar(u.error); if (hj.error) return avisar(hj.error);
+    const hoy = new Date(); const actual = `${S.estado.vista.anio}-${String(S.estado.vista.mes_principal + 1).padStart(2, '0')}`;
+    const per0 = this.per || actual;     // solo se piden las hojas del mes elegido: abrir todos los libros de Google es lo que más tarda
+    const [u, hj] = await Promise.all([API.nube_usuarios(), API.nube_hojas(per0)]); if (u.error) return avisar(u.error); if (hj.error) return avisar(hj.error);
     this.users = u.usuarios; this.hojas = hj.hojas; this.libros = hj.libros.map((l) => l.periodo);
     this.tU.set(u.usuarios.map((x) => Object.assign({}, x, { ultimo: x.ultimo ? x.ultimo.slice(0, 16) : '' })));
-    const hoy = new Date(); const actual = `${S.estado.vista.anio}-${String(S.estado.vista.mes_principal + 1).padStart(2, '0')}`; const pers = new Set(this.libros); pers.add(actual);
+    const pers = new Set(this.libros); pers.add(actual);
     pers.add(`${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`);
     const lista = [...pers].sort().reverse(); if (!this.per || !lista.includes(this.per)) this.per = lista.includes(actual) ? actual : lista[0];
     vaciar(this.selPer).append(...lista.map((p) => h('option', { value: p }, mesLargo(p) + (this.libros.includes(p) ? '' : ' (sin crear)')))); this.selPer.value = this.per;
@@ -147,19 +159,23 @@ const HojasPag = {
     this.tH.set(filas); this.bh.libro.textContent = this.libros.includes(this.per) ? 'Crear hojas que faltan' : 'Crear libro del mes';
   },
   async nuevoUsuario() {
-    const usu = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'ej. ana.lopez', 'aria-label': 'Usuario' }), nom = h('input', { type: 'text', autocomplete: 'off', placeholder: 'Nombre que verá el equipo', 'aria-label': 'Nombre' });
+    const usu = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'ej. ana.lopez', 'aria-label': 'Usuario (antes de la arroba)' }), nom = h('input', { type: 'text', autocomplete: 'off', placeholder: 'Nombre que verá el equipo', 'aria-label': 'Nombre' });
     const rol = selectEl([{ id: 'vendedor', label: 'Vendedor/a' }, { id: 'supervisor', label: 'Supervisor' }], 'vendedor', () => {}, { 'aria-label': 'Rol' });
     const campos = { usuario: usu, nombre: nom };
-    modal({ titulo: 'Nuevo usuario', cuerpo: h('div', { class: 'fila-campos' }, h('div', null, h('label', { class: 'et' }, 'Usuario (sin espacios ni tildes)'), usu), h('div', null, h('label', { class: 'et' }, 'Nombre'), nom), h('div', null, h('label', { class: 'et' }, 'Rol'), rol)),
+    modal({ titulo: 'Nuevo usuario', cuerpo: h('div', { class: 'fila-campos' }, h('div', null, h('label', { class: 'et' }, 'Usuario (correo de la empresa)'), h('div', { class: 'correo-caja' }, usu, h('span', { class: 'correo-dom' }, '@dreamtravel.com.gt'))), h('div', null, h('label', { class: 'et' }, 'Nombre'), nom), h('div', null, h('label', { class: 'et' }, 'Rol'), rol)),
       botones: [{ texto: 'Cancelar', valor: false }, { texto: 'Crear', tipo: 'primario', fn: async (cerrar) => {
-        const r = await API.nube_crear_usuario(usu.value, nom.value, rol.value || 'vendedor'); if (r.error) { toast(r.error, { err: true }); const e = campos[r.campo]; if (e) e.focus(); return; }
-        cerrar(true); await cambio(); await claveTemporal('Usuario creado', `Entrega esta contraseña temporal a ${nom.value.trim()} (usuario «${r.usuario}»):`, r.clave_temporal); } }] });
+        const r = await API.nube_crear_usuario(usu.value.trim().split('@')[0], nom.value, rol.value || 'vendedor'); if (r.error) { toast(r.error, { err: true }); const e = campos[r.campo]; if (e) e.focus(); return; }
+        cerrar(true); await cambio(); await claveTemporal('Usuario creado', `Entrega estos datos a ${nom.value.trim()}:`, r.usuario, r.clave_temporal); } }] });
   },
   async reset() { const u = this.tU.sel[0]; if (!u) return; if (!(await confirmar(`¿Reiniciar la contraseña de «${u}»?\n\nLa actual deja de servir y se le pedirá crear una nueva al entrar.`, { titulo: 'Reiniciar contraseña', si: 'Reiniciar' }))) return;
-    const r = await API.nube_reset_clave(u); if (r.error) return avisar(r.error); await claveTemporal('Contraseña reiniciada', `Nueva contraseña temporal de «${u}»:`, r.clave_temporal); },
+    const r = await API.nube_reset_clave(u); if (r.error) return avisar(r.error); await claveTemporal('Contraseña reiniciada', `Nueva contraseña temporal de ${u}:`, u, r.clave_temporal);
+    if (r.propia) { toast('Reiniciaste tu propia contraseña: vuelve a entrar.'); await API.nube_salir(); location.reload(); } },
   async alternar() { const u = this.tU.sel[0]; const f = this.tU.filas.find((x) => x.usuario === u); if (!f) return;
     if (f.activo && !(await confirmar(`¿Dar de baja a «${f.usuario}»?\n\nNo podrá entrar y su sesión se cierra al instante. Sus datos se conservan.`, { titulo: 'Dar de baja', si: 'Dar de baja', peligro: true }))) return;
     const r = await API.nube_estado_usuario(u, !f.activo); if (r.error) return avisar(r.error); await cambio(); toast(f.activo ? 'Usuario dado de baja' : 'Usuario dado de alta'); },
+  async borrar() { const u = this.tU.sel[0]; const f = this.tU.filas.find((x) => x.usuario === u); if (!f) return;
+    if (!(await confirmar(`¿Borrar a «${f.usuario}»?\n\nSe elimina el usuario y ya no podrá entrar. Los leads que ya registró se conservan en las hojas de Google. Esto no se puede deshacer; si solo quieres impedirle el acceso por un tiempo, usa «Dar de baja».`, { titulo: 'Borrar usuario', si: 'Borrar', peligro: true }))) return;
+    const r = await API.nube_borrar_usuario(u); if (r.error) return avisar(r.error); await cambio(); toast('Usuario borrado'); },
   async crearLibro() { if (!(await confirmar(`Se creará (si no existe) el libro de ${mesLargo(this.per)} con una hoja para cada vendedor/a activo/a.\n\nPuede tardar unos segundos.`, { titulo: 'Crear libro del mes', si: 'Crear' }))) return;
     const r = await API.nube_crear_libro(this.per); if (r.error) return avisar(r.error); await cambio(); toast(r.creadas ? `Hojas creadas: ${r.creadas}` : 'No faltaba ninguna hoja'); },
   async bajaHoja() { const v = this.tH.sel[0]; const f = this.tH.filas.find((x) => x.vid === v); if (!f) return;

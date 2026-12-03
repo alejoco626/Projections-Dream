@@ -317,6 +317,12 @@ a.enlace.sin:hover { background: none; }
 .sync-btn:hover .sync-txt { text-decoration: underline; } .sync-punto { width: 8px; height: 8px; border-radius: 50%; background: #9ED8BF; flex: none; transition: background var(--t); }
 .sync-punto.trabajo { background: #E8C76A; animation: pulso 1.1s ease-in-out infinite; } .sync-punto.sin { background: #E09AA7; } .sync-btn.girando .sync-punto { animation: pulso .6s ease-in-out infinite; }
 .salir { margin-top: 6px; border: 0; background: transparent; color: var(--side-muted); font-size: 11.5px; padding: 3px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; } .salir:hover { color: var(--side-txt); }
+.cred-fila { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.cred-et { flex: 0 0 92px; font-weight: 600; color: var(--muted, #5b6b7f); }
+.cred-val { flex: 1; margin: 0 !important; padding: 12px 14px !important; font-size: 17px !important; letter-spacing: .02em !important; text-align: left !important; word-break: break-all; cursor: text; }
+.correo-caja { display: flex; align-items: center; gap: 8px; }
+.correo-caja input { flex: 1; min-width: 0; }
+.correo-dom { color: var(--muted, #5b6b7f); white-space: nowrap; font-size: 13.5px; }
 .clave-temp { font: 600 24px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; text-align: center; padding: 16px; margin: 12px 0; border-radius: 14px; background: var(--azul-palido); color: var(--azul); user-select: all; }
 @keyframes pulso { 50% { opacity: .35; } } @keyframes sube { from { opacity: 0; transform: translateY(10px); } } @keyframes aparece { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sync-punto.trabajo, .acceso-card { animation: none; } }

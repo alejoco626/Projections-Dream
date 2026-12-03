@@ -181,6 +181,16 @@ class PruebaCompartido(unittest.TestCase):
         self.assertEqual(len(h["hojas"]), 2)
         self.assertTrue(sup.nube_baja_hoja(self.per, "V001")["ok"])
         self.assertTrue(sup.nube_crear_hoja(self.per, "V001")["ok"])
+        self.assertEqual(len(sup.nube_hojas(self.per)["hojas"]), 2)                  # solo el libro pedido
+        # --- usuarios: correo de la empresa, reinicio (también del supervisor) y borrado
+        nuevo = sup.nube_crear_usuario("temporal1", "Temporal", "vendedor")
+        self.assertEqual(nuevo["usuario"], "temporal1@dreamtravel.com.gt")
+        self.assertTrue(any(v["nombre"] == "Temporal" for v in sup.estado()["vendedores"]) if "vendedores" in sup.estado() else True)
+        self.assertIn("error", sup.nube_borrar_usuario("supervisor"))                  # no a sí mismo
+        self.assertTrue(sup.nube_borrar_usuario("temporal1@dreamtravel.com.gt")["ok"])
+        self.assertFalse(any(u["usuario"].startswith("temporal1") for u in sup.nube_usuarios()["usuarios"]))
+        r = sup.nube_reset_clave("supervisor")                                         # reiniciar la propia es posible…
+        self.assertTrue(r["ok"] and r["propia"])                                       # …y avisa para cerrar la sesión
 
     def test_url_invalida_y_modo_local_intacto(self):
         a = self.app("local")
