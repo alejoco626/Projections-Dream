@@ -61,7 +61,11 @@ const Acceso = {
 const Sync = {
   _ver: null, _avisos: '', _t: null,
   iniciar() {
-    const caja = $('#usuario'); if (!Nube.activo()) { caja.hidden = true; return; }
+    const caja = $('#usuario');
+    if (!Nube.activo()) {       // modo local: avisa dónde se activa el trabajo compartido
+      caja.hidden = false; vaciar(caja).append(h('div', { class: 'usuario-nombre' }, 'Modo local'), h('div', { class: 'usuario-rol' }, 'Solo en este equipo'),
+        h('button', { class: 'sync-btn', type: 'button', onclick: () => app.ir('config') }, h('i', { class: 'sync-punto sin' }), h('span', { class: 'sync-txt' }, 'Activar trabajo compartido'))); return;
+    }
     const n = S.estado.nube; caja.hidden = false;
     this.estadoEl = h('span', { class: 'sync-txt' }); this.punto = h('i', { class: 'sync-punto' });
     this.btnSync = h('button', { class: 'sync-btn', type: 'button', 'aria-label': 'Sincronizar ahora', title: 'Sincronizar ahora', onclick: () => this.ahora(true) }, this.punto, this.estadoEl);

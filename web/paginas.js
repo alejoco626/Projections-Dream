@@ -381,7 +381,7 @@ const ConfigPag = {
     const compartido = sec('Trabajo compartido', nb.activo ? `Conectado como ${nb.nombre} (${nb.rol === 'supervisor' ? 'supervisor' : 'vendedor/a'}). Los cambios se envían solos; si no hay internet se guardan aquí y se envían al volver.` : 'Para que las vendedoras y el supervisor trabajen sobre los mismos leads, pega aquí la dirección del servidor (la «URL de la aplicación web» de Google). Déjala vacía para seguir trabajando solo en este equipo.',
       h('label', { class: 'et' }, 'Dirección del servidor'), srv, h('div', { class: 'hl', style: { marginTop: '12px' } },
         nb.activo ? boton('Cerrar sesión', () => Sync.salir()) : boton('Guardar', async () => { const x = await API.nube_guardar_url(srv.value); if (x.error) { srv.classList.add('malo'); setTimeout(() => srv.classList.remove('malo'), 1400); return avisar(x.error); } await refrescarEstado();
-          if (x.quitada) return avisar('Trabajo compartido desactivado. Seguirás en modo local.'); await avisar((x.conexion ? 'Servidor encontrado.' : 'La dirección se guardó, pero no se pudo comprobar: ' + (x.aviso || '')) + '\n\nLa próxima vez que abras el programa te pedirá usuario y contraseña.', 'Trabajo compartido'); }, 'primario')));
+          if (x.quitada) { await avisar('Trabajo compartido desactivado. Seguirás en modo local.'); return location.reload(); } await avisar((x.conexion ? 'Servidor encontrado.' : 'La dirección se guardó, pero no se pudo comprobar: ' + (x.aviso || '')) + '\n\nAhora te pedirá usuario y contraseña.', 'Trabajo compartido'); location.reload(); }, 'primario')));
     vaciar(this.cont).append(
       compartido,
       sec('Conexión con Bitrix24', 'Con el webhook, al pegar un lead se llenan solos el monto, la campaña y el vendedor.',
