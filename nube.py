@@ -52,21 +52,36 @@ class Nube:
         cuerpo = dict(datos, a=accion)
         if token:
             cuerpo["t"] = token
-        req = urllib.request.Request(self.url, data=json.dumps(cuerpo, ensure_ascii=False).encode("utf-8"), method="POST",
-                                     headers={"Content-Type": "text/plain;charset=utf-8"})
-        try:
-            with self._abrir(req, timeout=timeout) as r:
-                crudo = r.read(MAX_RESPUESTA + 1)
-        except urllib.error.HTTPError as e:
+        crudo = None
+        for intento in (1, 2):
+            # Google Apps Script a veces tarda en «despertar» (primer uso o tras un rato sin uso): si se agota el tiempo
+            # se reintenta una vez; todas las operaciones del servidor son idempotentes.
+            req = urllib.request.Request(
+                self.url, data=json.dumps(cuerpo, ensure_ascii=False).encode("utf-8"), method="POST",
+                headers={"Content-Type": "text/plain;charset=utf-8", "Accept": "application/json",
+                         "Connection": "close", "User-Agent": "Mozilla/5.0 (Proyecciones D&T)"})
             try:
-                crudo = e.read(MAX_RESPUESTA + 1)
-            except Exception:
-                crudo = b""
-            if not crudo.strip().startswith(b"{"):
-                raise ErrorNube("El servidor respondió con el código {}. Revisa la dirección y que esté publicado para "
-                                "«Cualquier persona».".format(e.code), "http")
-        except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as e:
-            raise SinConexion("Sin conexión con el servidor ({}).".format(getattr(e, "reason", e)))
+                with self._abrir(req, timeout=timeout) as r:
+                    crudo = r.read(MAX_RESPUESTA + 1)
+                break
+            except urllib.error.HTTPError as e:
+                try:
+                    crudo = e.read(MAX_RESPUESTA + 1)
+                except Exception:
+                    crudo = b""
+                if not crudo.strip().startswith(b"{"):
+                    raise ErrorNube("El servidor respondió con el código {}. Revisa la dirección y que esté publicado para "
+                                    "«Cualquier persona».".format(e.code), "http")
+                break
+            except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as e:
+                motivo = getattr(e, "reason", e)
+                agotado = isinstance(e, (socket.timeout, TimeoutError)) or isinstance(motivo, (socket.timeout, TimeoutError))
+                if agotado and intento == 1:
+                    continue
+                if agotado:
+                    raise SinConexion("Sin conexión con el servidor (tiempo de espera agotado). Revisa tu internet o "
+                                      "intenta de nuevo en un momento.")
+                raise SinConexion("Sin conexión con el servidor ({}).".format(motivo))
         if len(crudo) > MAX_RESPUESTA:
             raise ErrorNube("La respuesta del servidor es demasiado grande.", "grande")
         try:

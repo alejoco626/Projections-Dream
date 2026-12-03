@@ -154,7 +154,7 @@ class Compartido:
         self.guardar_todo()
         self._nube = None
         try:
-            self._cliente().llamar("ping", timeout=20)
+            self._cliente().llamar("ping", timeout=40)
             return {"ok": True, "conexion": True}
         except ErrorNube as e:
             return {"ok": True, "conexion": False, "aviso": e.mensaje}
