@@ -259,7 +259,13 @@ class Compartido:
             self.semana = self.semana_defecto()
             self._forzar.clear()
         self._guardar_acceso(clave)
-        res = self.nube_sincronizar()
+        if self.auto_sync:
+            # La pantalla se abre al instante con la copia local; la primera sincronización (lo que más tarda: abre los libros
+            # de Google) corre aparte y la pantalla se refresca sola cuando termina.
+            threading.Thread(target=self.nube_sincronizar, daemon=True).start()
+            res = {"ok": True, "en_fondo": True}
+        else:
+            res = self.nube_sincronizar()
         self._arrancar_hilo()
         return {"ok": True, "sync": res}
 

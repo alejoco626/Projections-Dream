@@ -24,7 +24,7 @@ const H_USUARIOS = 'Usuarios', H_LIBROS = 'Libros', H_METAS = 'Metas', H_BIT = '
 const COLS = ['id', 'fecha', 'asesor', 'lead', 'campana', 'monto', 'estado', 'obs', 'actualizado', 'autor'];
 const ESTADOS = ['activa', 'perdida', 'exitosa'];
 const CAB_USUARIOS = ['usuario', 'nombre', 'rol', 'vid', 'sal', 'hash', 'activo', 'cambiar', 'creado', 'ultimo'];
-const MAX_INTENTOS = 5, BLOQUEO_SEG = 900, SESION_SEG = 21600, VUELTAS_HASH = 2000;
+const MAX_INTENTOS = 5, BLOQUEO_SEG = 900, SESION_SEG = 21600, VUELTAS_HASH = 400, VUELTAS_LEGADO = 2000;
 const MAX_OPS = 500, MAX_PERIODOS = 12;
 const DOMINIO = '@dreamtravel.com.gt';
 
@@ -88,11 +88,16 @@ function hex(bytes) {
   for (let i = 0; i < bytes.length; i++) { const b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i]; s += (b < 16 ? '0' : '') + b.toString(16); }
   return s;
 }
-function hashClave(clave, sal) {
+/* Hash con sal e iteraciones. Los hashes nuevos se guardan como «400$…»; los antiguos (sin prefijo) usaban 2000 vueltas
+   y se siguen aceptando: al entrar por primera vez se vuelven a guardar con el formato nuevo (más rápido). */
+function hashClave(clave, sal, vueltas) {
+  const n = vueltas || VUELTAS_HASH;
   let d = sal + '|' + clave;
-  for (let i = 0; i < VUELTAS_HASH; i++) d = hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, d + sal + clave));
-  return d;
+  for (let i = 0; i < n; i++) d = hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, d + sal + clave));
+  return n === VUELTAS_LEGADO ? d : n + '$' + d;
 }
+function vueltasDe(guardado) { const m = /^(\d+)\$/.exec(String(guardado)); return m ? parseInt(m[1], 10) : VUELTAS_LEGADO; }
+function claveCorrecta(clave, sal, guardado) { return iguales(hashClave(clave, sal, vueltasDe(guardado)), String(guardado)); }
 function iguales(a, b) {
   if (a.length !== b.length) return false;
   let r = 0;
@@ -188,7 +193,7 @@ function login(d) {
   if (n >= MAX_INTENTOS) { bitacora(u, 'login_bloqueado', ''); throw err('Cuenta bloqueada por intentos fallidos. Intenta de nuevo en 15 minutos.', 'bloqueo'); }
   const f = buscarUsuarioFlexible(u);
   let ok = false;
-  if (f) { ok = f.v[6] === 'SI' && iguales(hashClave(p, String(f.v[4])), String(f.v[5])); }
+  if (f) { ok = f.v[6] === 'SI' && claveCorrecta(p, String(f.v[4]), f.v[5]); }
   else hashClave(p, 'sal-falsa');   // mismo tiempo de respuesta exista o no el usuario
   if (!ok) {
     cache.put(kInt, String(n + 1), BLOQUEO_SEG);
@@ -198,8 +203,15 @@ function login(d) {
   cache.remove(kInt);
   const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   cache.put('t_' + token, f.v[0], SESION_SEG);
-  ponerUsuario(f.fila, { ultimo: ahora() }, true);
-  bitacora(norm(f.v[0]), 'login', '');
+  // lo que sigue tarda (cada escritura en la hoja son ~1 s), así que solo se hace cuando hace falta
+  if (vueltasDe(f.v[5]) !== VUELTAS_HASH) {              // hash antiguo: se vuelve a guardar con el formato rápido
+    const sal2 = aleatorio(16);
+    ponerUsuario(f.fila, { sal: sal2, hash: hashClave(p, sal2), ultimo: ahora() });
+  } else {
+    const ult = String(f.v[9] || '');
+    const reciente = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(ult) && (Date.now() - Date.parse(ult.replace(' ', 'T') + '-06:00')) < 300000;
+    if (!reciente) ponerUsuario(f.fila, { ultimo: ahora() }, true);
+  }
   const pu = publico(f.v);
   return { ok: true, token: token, usuario: pu.usuario, nombre: pu.nombre, rol: pu.rol, vid: pu.vid, cambiar: pu.cambiar, expira_seg: SESION_SEG };
 }
@@ -223,7 +235,7 @@ function logout(d, s) {
 
 function cambiarClave(d, s) {
   const f = buscarUsuario(s.usuario);
-  if (!iguales(hashClave(String(d.actual || ''), String(f.v[4])), String(f.v[5]))) throw err('La contraseña actual no es correcta.');
+  if (!claveCorrecta(String(d.actual || ''), String(f.v[4]), f.v[5])) throw err('La contraseña actual no es correcta.');
   const m = claveValida(d.nueva, s.usuario);
   if (m) throw err(m);
   if (String(d.nueva) === String(d.actual)) throw err('La contraseña nueva debe ser distinta de la actual.');

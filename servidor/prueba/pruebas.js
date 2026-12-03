@@ -165,6 +165,16 @@ ok('admin_hojas con periodo solo abre ese libro', () => {
   const r = call({ a: 'admin_hojas', t: T, periodo: '2026-12' }); assert.ok(r.ok && r.hojas.every((h) => h.periodo === '2026-12') && r.libros.length >= 1);
   assert.deepStrictEqual(call({ a: 'admin_hojas', t: T, periodo: '2001-01' }).hojas, []);
 });
+ok('un hash antiguo (2000 vueltas) sigue sirviendo y se renueva al entrar', () => {
+  const h = g.base.getSheetByName('Usuarios'); const fila = h.filas.findIndex((f) => f[0] === 'ana@dreamtravel.com.gt');
+  g.run("(function(){ const sal='salvieja12345678'; const hs = hashClave('AnaClave2026', sal, 2000); const h = base().getSheetByName('Usuarios'); const v = h.getDataRange().getValues(); for (let i=1;i<v.length;i++) if (v[i][0]==='ana@dreamtravel.com.gt') { h.getRange(i+1,5).setValue(sal); h.getRange(i+1,6).setValue(hs); } soltarUsuarios(); })()");
+  assert.ok(!/^\d+\$/.test(h.filas[fila][5]));
+  assert.ok(call({ a: 'login', u: 'ana', p: 'AnaClave2026' }).ok);
+  assert.ok(/^400\$/.test(h.filas[fila][5]));
+  assert.strictEqual(call({ a: 'login', u: 'ana', p: 'mala12345' }).codigo, 'credenciales');
+  assert.ok(call({ a: 'login', u: 'ana', p: 'AnaClave2026' }).ok);
+  TA = call({ a: 'login', u: 'ana', p: 'AnaClave2026' }).token;
+});
 ok('dar de baja una hoja la oculta y bloquea escribir; reactivarla la devuelve', () => {
   assert.ok(call({ a: 'admin_baja_hoja', t: T, periodo: '2026-12', vid: 'V001' }).ok);
   assert.strictEqual(call({ a: 'sync', t: TA, ops: [fila('iiiiii0001')], periodos: ['2026-12'] }).resultados[0].motivo, 'hoja_baja');
@@ -179,7 +189,7 @@ ok('acciones raras: json roto, acción desconocida, cuerpo enorme', () => {
   assert.ok(call({ a: 'sync', t: TA, ops: new Array(501).fill(fila('hhhhhh0001')) }).error);
 });
 ok('la bitácora registra accesos y cambios', () => {
-  const b = g.base.getSheetByName('Bitacora').filas.map((f) => f[2]); for (const a of ['login', 'login_fallido', 'login_bloqueado', 'usuario_creado', 'libro', 'verificacion', 'metas', 'clave_reiniciada']) assert.ok(b.includes(a), a);
+  const b = g.base.getSheetByName('Bitacora').filas.map((f) => f[2]); for (const a of ['login_fallido', 'login_bloqueado', 'usuario_creado', 'libro', 'verificacion', 'metas', 'clave_reiniciada']) assert.ok(b.includes(a), a);
   assert.ok(!JSON.stringify(g.base.getSheetByName('Bitacora').filas).includes('AnaClave2026'));
 });
 console.log(n + ' pruebas del servidor OK');
