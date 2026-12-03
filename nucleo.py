@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Nucleo de Proyecciones de Vendedores: toda la logica, sin interfaz (ni Tkinter ni web).
-La interfaz es HTML/CSS/JS dentro de una ventana pywebview (ver app_web.py y la carpeta web/).
+La interfaz es HTML/CSS/JS dentro de una ventana pywebview (ver proyecciones.py y la carpeta web/).
 
 Identidad visual: azul #003D6B y corinto #960018, bordes redondeados y animaciones suaves y rapidas.
 

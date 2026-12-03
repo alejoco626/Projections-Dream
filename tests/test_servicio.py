@@ -203,14 +203,14 @@ class PruebaReportesYArchivos(Base):
 class PruebaApi(Base):
     def test_lista_cerrada_y_errores_controlados(self):
         a = api.Api(self.s)
+        self.assertEqual([x for x in dir(a) if not x.startswith("_")], ["invocar"])      # la página solo ve UN método
         for nombre in api.PUBLICOS:
-            self.assertTrue(callable(getattr(a, nombre)), nombre)
+            self.assertIn(nombre, a._metodos)
         self.assertIn("no permitido", api.llamar_por_nombre(a, "cerrar", [])["error"])
         self.assertIn("no permitido", api.llamar_por_nombre(a, "__init__", [])["error"])
         self.assertIn("Error inesperado", api.llamar_por_nombre(a, "fijar_vista", ["x", "y"])["error"])
-        json.dumps(a.estado())                                            # todo lo que sale es JSON
-        json.dumps(a.panel())
-        json.dumps(a.historial())
+        for nombre in ("estado", "panel", "historial"):                    # todo lo que sale es JSON
+            json.dumps(a.invocar(nombre, []))
 
 
 if __name__ == "__main__":

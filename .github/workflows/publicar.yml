@@ -43,7 +43,7 @@ jobs:
           --collect-all webview
           --collect-all pythonnet
           --collect-all clr_loader
-          app_web.py
+          proyecciones.py
 
       - name: Probar que la ventana abre y dibuja el panel
         shell: pwsh

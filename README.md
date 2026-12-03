@@ -13,7 +13,7 @@ Las actualizaciones **nunca** tocan esos datos.
 
 ```bash
 pip install -r requirements.txt              # una sola vez (pywebview)
-python app_web.py                            # abrir la aplicación
+python proyecciones.py                            # abrir la aplicación
 python dev_server.py                         # la misma interfaz en el navegador (http://127.0.0.1:8765/), para programar/probar
 python -m unittest discover -s tests -t .    # pruebas (no requieren pantalla; las del modo compartido usan Node)
 node servidor/prueba/pruebas.js              # pruebas del servidor de Google (lo ejecuta en un simulador)
@@ -24,7 +24,7 @@ node servidor/prueba/pruebas.js              # pruebas del servidor de Google (l
 | `nucleo.py` | Toda la lógica (metas, reportes, Bitrix24, importar/exportar, PDF, paleta) sin interfaz, y `VERSION_APP` |
 | `servicio.py` | El estado de la app (meses, semana, guardado, deshacer…) con métodos que devuelven JSON |
 | `api.py` | Puente con la ventana: lista cerrada de métodos que la página puede llamar |
-| `app_web.py` | Abre la ventana pywebview, diálogos de archivo, aviso si falta WebView2 |
+| `proyecciones.py` | Abre la ventana pywebview, diálogos de archivo, aviso si falta WebView2 |
 | `web/` | La interfaz: `index.html`, `styles.css` (diseño y animaciones), `charts.js` (gráficas SVG), `paginas.js`, `dialogos.js`, `app.js` |
 | `nube.py`, `compartido.py` | Modo compartido: cliente del servidor, sesión, copia local y sincronización por diferencias |
 | `servidor/` | `Code.gs` (servidor en Google Apps Script), `LEEME.md` (instalación paso a paso) y `prueba/` (pruebas del servidor con Node) |

@@ -6,7 +6,6 @@ pywebview expone a JavaScript los metodos publicos de este objeto (window.pywebv
 Cada llamada corre en su propio hilo, asi que leer Bitrix24 o descargar una actualizacion no congela la ventana.
 Los errores inesperados nunca llegan como excepcion a la pagina: se devuelven como {"error": "..."}.
 """
-import functools
 import traceback
 
 import servicio
@@ -34,16 +33,20 @@ SIN_CANDADO = {"leer_bitrix", "probar_conexion", "buscar_actualizacion", "descar
 
 
 class Api:
+    """Lo que ve la página: UN solo método público, invocar(nombre, args).
+
+    Antes cada método del Servicio se exponía por separado; según la versión de pywebview eso podía fallar
+    («window.pywebview.api[metodo] is not a function»). Un único método real es lo más compatible, y la lista
+    cerrada PUBLICOS se sigue aplicando aquí dentro."""
+
     def __init__(self, svc, salir=None):
         self._svc = svc
         self._salir = salir
-        for nombre in PUBLICOS:
-            setattr(self, nombre, self._envolver(nombre))
+        self._metodos = {nombre: self._envolver(nombre) for nombre in PUBLICOS}
 
     def _envolver(self, nombre):
         metodo = getattr(self._svc, nombre)
 
-        @functools.wraps(metodo)
         def llamar(*args, **kw):
             try:
                 if nombre == "instalar_actualizacion":
@@ -57,9 +60,12 @@ class Api:
                 return {"error": "Error inesperado: {}".format(e)}
         return llamar
 
+    def invocar(self, nombre, args=None):
+        if nombre not in self._metodos:
+            return {"error": "Metodo no permitido: {}".format(nombre)}
+        return self._metodos[nombre](*(args if isinstance(args, (list, tuple)) else []))
+
 
 def llamar_por_nombre(api, nombre, args):
     """Usado por el servidor de desarrollo y las pruebas: misma lista cerrada que la ventana real."""
-    if nombre not in PUBLICOS:
-        return {"error": "Metodo no permitido: {}".format(nombre)}
-    return getattr(api, nombre)(*args)
+    return api.invocar(nombre, args)
