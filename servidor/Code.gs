@@ -1,21 +1,20 @@
 /**
- * Proyecciones de Vendedores — servidor compartido (Google Apps Script).
+ * Proyecciones de Vendedores - servidor (Google Apps Script)
  *
- * Se pega UNA vez en la hoja de cálculo «Base» de la cuenta de la empresa (Extensiones > Apps Script)
- * y se publica como aplicación web. La app de escritorio le habla por HTTPS con usuario y contraseña;
- * nadie necesita abrir las hojas a mano.
+ * Va en la hoja Base y se publica como app web. La app de escritorio le habla por HTTPS
+ * con usuario y contraseña, nadie tiene que abrir las hojas a mano.
  *
- * Qué guarda:
- *   Base (esta hoja)  : Usuarios, Libros, Metas, Bitacora
- *   Un libro por mes  : «Proyecciones D&T 2026-12», con una pestaña por vendedor (el nombre de la pestaña es su ID)
+ * Datos:
+ *   Base (esta hoja): Usuarios, Libros, Metas y Bitacora
+ *   Un libro por mes ("Proyecciones D&T 2026-12") con una pestaña por vendedor (nombre = su ID)
  *
- * Quién escribe qué (se valida AQUÍ, no solo en la app):
- *   Vendedor   : sus propios leads (fecha, lead, campaña, monto). Nunca el estado.
- *   Supervisor : el estado (Activa / Perdida / Exitosa) y la observación; crea usuarios, libros y pestañas.
+ * Permisos (se validan acá, no solo en la app):
+ *   vendedor:   sus propios leads (fecha, lead, campaña, monto), nunca el estado
+ *   supervisor: estado y observación, usuarios, libros y pestañas
  *
- * Seguridad básica: contraseñas con sal + hash (nunca en claro), bloqueo tras 5 intentos fallidos,
- * sesiones de 6 horas, cambio obligatorio de la contraseña temporal, validación de todo lo recibido,
- * celdas de texto plano (sin fórmulas), bitácora de cambios y bloqueo para que dos guardados no se crucen.
+ * Seguridad: clave con sal + hash, bloqueo a los 5 intentos, sesión de 6 h,
+ * cambio obligatorio de la clave temporal, todo lo que llega se valida,
+ * celdas como texto plano y LockService para que dos guardados no se pisen.
  */
 
 const VERSION_SERVIDOR = 2;
@@ -28,7 +27,7 @@ const MAX_INTENTOS = 5, BLOQUEO_SEG = 900, SESION_SEG = 21600, VUELTAS_HASH = 40
 const MAX_OPS = 500, MAX_PERIODOS = 12;
 const DOMINIO = '@dreamtravel.com.gt';
 
-/* ------------------------------------------------------------------ entrada */
+// entrada
 function doPost(e) {
   let res;
   try {
@@ -78,9 +77,9 @@ function despachar(d) {
   try { return f(d, s); } finally { cerrojo.releaseLock(); }
 }
 
-/* ------------------------------------------------------------------ utilidades */
+// utilidades
 function ahora() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
-/* Hoja Base: la del script si está ligado a ella; si el proyecto es independiente, la que indique la propiedad del script «id_base». */
+// hoja base: la del script si esta ligado; si es independiente se usa la propiedad id_base
 function base() {
   const id = PropertiesService.getScriptProperties().getProperty('id_base');
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
@@ -93,8 +92,8 @@ function hex(bytes) {
   for (let i = 0; i < bytes.length; i++) { const b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i]; s += (b < 16 ? '0' : '') + b.toString(16); }
   return s;
 }
-/* Hash con sal e iteraciones. Los hashes nuevos se guardan como «400$…»; los antiguos (sin prefijo) usaban 2000 vueltas
-   y se siguen aceptando: al entrar por primera vez se vuelven a guardar con el formato nuevo (más rápido). */
+// hash con sal e iteraciones. Los nuevos se guardan como "400$..."; los viejos (sin prefijo)
+// eran de 2000 vueltas, se siguen aceptando y se regraban en el primer login
 function hashClave(clave, sal, vueltas) {
   const n = vueltas || VUELTAS_HASH;
   let d = sal + '|' + clave;
@@ -135,7 +134,7 @@ function hoja(nombre, cab) {
   }
   return h;
 }
-/* Escribe una fila como TEXTO PLANO (nada se evalúa como fórmula aunque empiece con = + - @). Las columnas numéricas se indican. */
+// escribe la fila como texto plano para que no se evalúe como fórmula (= + - @). Las numéricas se indican aparte
 function escribir(h, fila, valores, numericas) {
   const rng = h.getRange(fila, 1, 1, valores.length);
   rng.setNumberFormat('@');
@@ -153,9 +152,9 @@ function bitacora(usuario, accion, detalle) {
   anexar(hoja(H_BIT, ['fecha', 'usuario', 'accion', 'detalle']), [ahora(), texto(usuario, 60), texto(accion, 40), texto(detalle, 300)]);
 }
 
-/* ------------------------------------------------------------------ usuarios y sesión */
-/* La tabla de usuarios se guarda 5 minutos en la memoria de Google para no releer la hoja en cada petición.
-   Todo cambio hecho por este script la suelta al instante (soltarUsuarios). */
+// usuarios y sesión
+// la tabla de usuarios se cachea 5 min para no leer la hoja en cada request.
+// Cualquier cambio desde el script la limpia (soltarUsuarios)
 const K_TABLA = 'tabla_usuarios';
 function tablaUsuarios() {
   const c = CacheService.getScriptCache();
@@ -172,7 +171,7 @@ function buscarUsuario(u) {
   for (let i = 1; i < v.length; i++) if (norm(v[i][0]) === norm(u)) return { fila: i + 1, v: v[i] };
   return null;
 }
-/* Los usuarios son correos @dreamtravel.com.gt; quien escribe solo la primera parte entra igual. */
+// los usuarios son correos @dreamtravel.com.gt, si escriben solo la primera parte tambien entra
 function buscarUsuarioFlexible(u) {
   return buscarUsuario(u) || (u.indexOf('@') < 0 ? buscarUsuario(u + DOMINIO) : null);
 }
@@ -199,7 +198,7 @@ function login(d) {
   const f = buscarUsuarioFlexible(u);
   let ok = false;
   if (f) { ok = f.v[6] === 'SI' && claveCorrecta(p, String(f.v[4]), f.v[5]); }
-  else hashClave(p, 'sal-falsa');   // mismo tiempo de respuesta exista o no el usuario
+  else hashClave(p, 'sal-falsa');   // para que tarde igual exista o no el usuario
   if (!ok) {
     cache.put(kInt, String(n + 1), BLOQUEO_SEG);
     bitacora(u, 'login_fallido', 'intento ' + (n + 1));
@@ -208,8 +207,8 @@ function login(d) {
   cache.remove(kInt);
   const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   cache.put('t_' + token, f.v[0], SESION_SEG);
-  // lo que sigue tarda (cada escritura en la hoja son ~1 s), así que solo se hace cuando hace falta
-  if (vueltasDe(f.v[5]) !== VUELTAS_HASH) {              // hash antiguo: se vuelve a guardar con el formato rápido
+  // cada escritura a la hoja tarda ~1 s, solo se hace si hace falta
+  if (vueltasDe(f.v[5]) !== VUELTAS_HASH) {              // hash viejo: se vuelve a guardar con el formato nuevo
     const sal2 = aleatorio(16);
     ponerUsuario(f.fila, { sal: sal2, hash: hashClave(p, sal2), ultimo: ahora() });
   } else {
@@ -250,16 +249,16 @@ function cambiarClave(d, s) {
   return { ok: true };
 }
 
-/* ------------------------------------------------------------------ administración (solo supervisor) */
+// administración (solo supervisor)
 function adminUsuarios() {
-  const v = hoja(H_USUARIOS, CAB_USUARIOS).getDataRange().getValues().slice(1);     // lectura directa: aquí sí se quiere el «último acceso» al día
+  const v = hoja(H_USUARIOS, CAB_USUARIOS).getDataRange().getValues().slice(1);     // lee directo de la hoja para tener el ultimo acceso al dia
   return { ok: true, usuarios: v.filter(function (x) { return x[0]; }).map(publico) };
 }
 
 function siguienteVid() {
   let max = 0;
   usuarios().forEach(function (v) { const m = /^V(\d+)$/.exec(String(v[3])); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-  // el número nunca se reutiliza, ni aunque se borre el último usuario: la hoja de un ID viejo conserva sus leads
+  // el numero no se reutiliza ni borrando el ultimo usuario, la pestaña de un ID viejo guarda sus leads
   const prop = PropertiesService.getScriptProperties();
   const sig = Math.max(max, parseInt(prop.getProperty('ultimo_vid') || '0', 10)) + 1;
   prop.setProperty('ultimo_vid', String(sig));
@@ -268,7 +267,7 @@ function siguienteVid() {
 
 function adminCrearUsuario(d, s) {
   let u = norm(d.usuario);
-  if (u.indexOf('@') < 0) u += DOMINIO;       // basta escribir la primera parte del correo
+  if (u.indexOf('@') < 0) u += DOMINIO;       // si no trae @ se completa con el dominio
   const nombre = texto(d.nombre, 60).trim(), rol = d.rol === 'supervisor' ? 'supervisor' : 'vendedor';
   if (!usuarioValido(u)) throw err('El usuario debe ser un correo @dreamtravel.com.gt: letras, números, punto, guion o guion bajo (sin espacios ni tildes).');
   if (!nombre) throw err('Escribe el nombre.');
@@ -315,7 +314,7 @@ function adminBorrarUsuario(d, s) {
   return { ok: true };
 }
 
-/* ------------------------------------------------------------------ libros y pestañas */
+// libros y pestañas
 function periodoValido(p) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(p)); }
 
 function libros() {
@@ -346,7 +345,7 @@ function pestana(lib, vid, crear) {
     h.getRange(1, 1, 1, COLS.length).setValues([COLS]);
     try {
       h.setFrozenRows(1);
-      h.getRange(1, 1, 2000, COLS.length).setNumberFormat('@');           // texto plano: nada se evalúa como fórmula
+      h.getRange(1, 1, 2000, COLS.length).setNumberFormat('@');           // texto plano
       h.getRange(1, 6, 2000, 1).setNumberFormat('#,##0.00');
       h.protect().setDescription('Solo la app escribe aquí').setWarningOnly(true);
     } catch (x) {}
@@ -367,14 +366,14 @@ function adminCrearLibro(d, s) {
     const ya = lib.getSheetByName(v.vid);
     const h = pestana(lib, v.vid, true);
     if (!ya) creadas.push(v.vid);
-    else if (h.isSheetHidden && h.isSheetHidden()) { /* una pestaña dada de baja se reactiva solo con admin_crear_hoja */ }
+    else if (h.isSheetHidden && h.isSheetHidden()) { /* una pestaña dada de baja solo se reactiva con admin_crear_hoja */ }
   });
   limpiarSobrante(lib);
   bitacora(s.usuario, 'libro', d.periodo + ' pestañas nuevas: ' + creadas.length);
   return { ok: true, periodo: d.periodo, url: lib.getUrl(), creadas: creadas.length };
 }
 
-/* Un libro nuevo trae una hoja vacía («Hoja 1», «Sheet1»…, según el idioma de la cuenta): se quita cuando ya hay pestañas de vendedores. */
+// el libro nuevo trae una hoja vacia ("Hoja 1", "Sheet1"... segun el idioma), se borra cuando ya hay pestañas de vendedores
 function limpiarSobrante(lib) {
   lib.getSheets().forEach(function (h) {
     if (!/^V\d{3,6}$/.test(h.getName()) && lib.getSheets().length > 1) { try { lib.deleteSheet(h); } catch (x) {} }
@@ -412,7 +411,7 @@ function oculta(h) { try { return h.isSheetHidden(); } catch (x) { return false;
 
 function adminHojas(d) {
   const m = libros(), out = [];
-  const solo = d && periodoValido(d.periodo) ? String(d.periodo) : null;     // con un periodo solo se abre ese libro (más rápido)
+  const solo = d && periodoValido(d.periodo) ? String(d.periodo) : null;     // con periodo solo abre ese libro (mas rapido)
   Object.keys(m).sort().forEach(function (p) {
     if (solo && p !== solo) return;
     let lib = null;
@@ -424,7 +423,7 @@ function adminHojas(d) {
   return { ok: true, libros: Object.keys(m).sort().map(function (p) { return { periodo: p, url: m[p].url }; }), hojas: out };
 }
 
-/* ------------------------------------------------------------------ sincronización */
+// sincronización
 function numero(v) { const x = Number(v); return isFinite(x) ? x : NaN; }
 
 function validarFila(dd) {
@@ -498,7 +497,7 @@ function aplicarMetas(metas, s) {
     let fila = 0;
     for (let i = 1; i < v.length; i++) if (String(v[i][0]) === vid && String(v[i][1]) === p) { fila = i + 1; break; }
     if (fila) h.getRange(fila, 1, 1, 4).setValues([[vid, p, mes, sem]]);
-    else { h.appendRow([vid, p, mes, sem]); v.push([vid, p, mes, sem]); }  // vid y periodo ya validados: no pueden ser fórmulas
+    else { h.appendRow([vid, p, mes, sem]); v.push([vid, p, mes, sem]); }  // vid y periodo ya vienen validados, no pueden ser formulas
   });
   bitacora(s.usuario, 'metas', metas.length + ' cambios');
 }
@@ -552,8 +551,8 @@ function sincronizar(d, s) {
   };
 }
 
-/* Configuración común a todos (webhook de Bitrix24 y campo de la campaña). La fija el supervisor; cada sincronización la
-   entrega a todos los usuarios, así que cambiarla una vez la cambia para todos. Se guarda en las propiedades del script. */
+// config comun (webhook de Bitrix24 y campo de campaña). La pone el supervisor, se guarda en
+// las propiedades del script y cada sync se la entrega a todos
 function leerConfig() {
   const p = PropertiesService.getScriptProperties();
   return { bitrix_webhook: p.getProperty('cfg_webhook') || '', campo_campana: p.getProperty('cfg_campo') || '' };
@@ -574,10 +573,10 @@ function fechaIso(v) {
   return String(v || '').slice(0, 10);
 }
 
-/* ------------------------------------------------------------------ instalación (se ejecuta una vez a mano) */
+// instalación (se corre una vez a mano)
 /**
- * Prepara las pestañas de la Base y crea el usuario «supervisor» con una contraseña temporal
- * (la verás en Ver > Registros de ejecución). La app te obliga a cambiarla al entrar.
+ * Crea las pestañas de la Base y el usuario supervisor con clave temporal
+ * (sale en Ver > Registros de ejecución). La app pide cambiarla al entrar.
  */
 function configurar() {
   hoja(H_USUARIOS, CAB_USUARIOS);
@@ -594,12 +593,11 @@ function configurar() {
 }
 
 /**
- * Si el supervisor olvida su contraseña: elige esta función arriba (en lugar de «configurar») y pulsa Ejecutar.
- * Devuelve una contraseña temporal nueva en Ver > Registros de ejecución. Sirve para el usuario «supervisor»
- * o para el correo de supervisor que pongas en la primera línea.
+ * Si el supervisor olvida su clave: elegir esta funcion en vez de configurar y ejecutar.
+ * Deja una clave temporal nueva en Registros de ejecución.
  */
 function reiniciarSupervisor() {
-  const usuario = 'supervisor';          // cambia esto por el correo si tu supervisor tiene uno, por ejemplo 'ana@dreamtravel.com.gt'
+  const usuario = 'supervisor';          // cambiar por el correo si el supervisor usa uno, ej. 'ana@dreamtravel.com.gt'
   const f = buscarUsuario(usuario);
   if (!f) { Logger.log('No existe el usuario «' + usuario + '». Revisa la hoja Usuarios.'); return; }
   const temp = aleatorio(10) + '7', sal = aleatorio(16);
