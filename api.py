@@ -16,7 +16,7 @@ PUBLICOS = (
     "deshacer", "regresar", "regresos", "restaurar_regresos", "ingreso", "leer_bitrix", "guardar_proyeccion",
     "editar_registro", "guardar_borrador", "vendedores_metas", "guardar_vendedor", "datos_vendedor",
     "eliminar_vendedor", "guardar_reporte", "reportes", "reporte_guardado", "eliminar_reporte", "descargar_pdf",
-    "abrir_ruta", "abrir_url", "abrir_carpeta", "config", "cambiar_grafica", "guardar_conexion", "probar_conexion",
+    "abrir_ruta", "abrir_url", "copiar_texto", "abrir_carpeta", "config", "cambiar_grafica", "guardar_conexion", "probar_conexion",
     "vaciar_periodo", "borrar_todo", "cuenta_periodo", "imp_plantilla", "imp_elegir", "imp_vista", "imp_aplicar",
     "exp_info", "exp_vista", "exp_exportar", "novedades_pendientes", "buscar_actualizacion",
     "descargar_actualizacion", "progreso_actualizacion", "instalar_actualizacion",

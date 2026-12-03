@@ -215,3 +215,22 @@ class PruebaApi(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PruebaPortapapeles(unittest.TestCase):
+    def test_copiar_texto_usa_el_portapapeles_del_sistema(self):
+        import portapapeles
+        import api
+        copiado = []
+        original = portapapeles.copiar
+        portapapeles.copiar = lambda t: copiado.append(t) or True
+        try:
+            d = tempfile.mkdtemp()
+            svc = servicio.Servicio(os.path.join(d, "datos.json"))
+            r = api.Api(svc).invocar("copiar_texto", ["Usuario: a@dreamtravel.com.gt\nContraseña temporal: x1"])
+            self.assertEqual(r, {"ok": True})
+            self.assertEqual(copiado, ["Usuario: a@dreamtravel.com.gt\nContraseña temporal: x1"])
+        finally:
+            portapapeles.copiar = original
+        self.assertFalse(portapapeles.copiar(""))
+        self.assertFalse(portapapeles.copiar("x" * 20000))

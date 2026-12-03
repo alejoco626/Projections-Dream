@@ -22,6 +22,7 @@ from datetime import date, datetime
 
 import actualizador
 import novedades
+import portapapeles
 from compartido import Compartido
 import nucleo as n
 from nucleo import (MESES, MESES_ABR, TIPOS_ORDEN, TIPO_LABEL, LABEL_TIPO, TODOS, TODAS, SIN_CAMP, VERSION_APP,
@@ -625,6 +626,10 @@ class Servicio(Compartido):
 
     def _exportados(self):
         return getattr(self, "_expo", set())
+
+    def copiar_texto(self, texto):
+        """Copia al portapapeles del sistema (la ventana web no siempre puede hacerlo)."""
+        return {"ok": bool(portapapeles.copiar(texto))}
 
     def abrir_url(self, url):
         url = (url or "").strip()

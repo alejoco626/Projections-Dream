@@ -102,10 +102,11 @@ const Sync = {
 };
 
 /* ------------------------------------------------------------------ Hojas y usuarios (supervisor) */
-/* Copia al portapapeles. Dentro de la ventana de escritorio navigator.clipboard puede no estar disponible: se prueba también
-   con un cuadro de texto temporal. Devuelve true si se copió. */
+/* Copia al portapapeles: primero desde Python (portapapeles del sistema), que es lo que sí funciona dentro de la ventana de
+   escritorio; si no, con el navegador. Devuelve true si se copió. */
 async function copiarTexto(texto) {
-  try { if (navigator.clipboard && window.isSecureContext !== false) { await navigator.clipboard.writeText(texto); return true; } } catch (e) { /* se prueba el otro camino */ }
+  try { const r = await API.copiar_texto(texto); if (r && r.ok) return true; } catch (e) { /* se prueba con el navegador */ }
+  try { if (navigator.clipboard) { await navigator.clipboard.writeText(texto); return true; } } catch (e) { /* siguiente */ }
   const t = h('textarea', { readonly: true, style: { position: 'fixed', left: '-9999px', top: '0', opacity: '0' } }, texto);
   document.body.appendChild(t); t.focus(); t.select();
   let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
