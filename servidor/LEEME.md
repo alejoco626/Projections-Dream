@@ -56,3 +56,7 @@ Pega el nuevo `Code.gs` → **Implementar → Administrar implementaciones → �
   y cada sincronización los entrega a todos. Los vendedores no lo ven ni lo pueden cambiar.
 - La dirección del servidor queda fija en cada equipo tras el primer ingreso; solo un supervisor con sesión abierta puede cambiarla.
 - Requiere servidor versión 2: pega el nuevo Code.gs y crea una «Nueva versión» de la implementación.
+
+## Si el script no queda «ligado» a la hoja
+Si el proyecto de Apps Script es independiente (no abierto desde Extensiones → Apps Script de la hoja), guarda el identificador de la hoja
+(lo que va entre `/d/` y `/edit` en su dirección) en la propiedad del script `id_base` (⚙ Configuración del proyecto → Propiedades del script).

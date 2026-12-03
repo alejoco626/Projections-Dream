@@ -80,7 +80,11 @@ function despachar(d) {
 
 /* ------------------------------------------------------------------ utilidades */
 function ahora() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
-function base() { return SpreadsheetApp.getActiveSpreadsheet(); }
+/* Hoja Base: la del script si está ligado a ella; si el proyecto es independiente, la que indique la propiedad del script «id_base». */
+function base() {
+  const id = PropertiesService.getScriptProperties().getProperty('id_base');
+  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+}
 function norm(t) { return String(t == null ? '' : t).trim().toLowerCase(); }
 function texto(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').slice(0, max); }
 
