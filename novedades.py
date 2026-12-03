@@ -29,6 +29,16 @@ NOVEDADES = {
                     "Gráficas que se ajustan al tamaño de la ventana"],
         "correcciones": ["Tus datos y copias se conservan igual: siguen en la misma carpeta"],
     },
+    "1.2.0": {
+        "cambios": ["Trabajo compartido: las vendedoras cargan sus leads y el supervisor los verifica (Activa, Perdida o Exitosa)",
+                    "Usuario y contraseña para cada persona; el supervisor crea usuarios y las hojas de cada mes desde la app",
+                    "Si no hay internet, los cambios se guardan en el equipo y se envían solos al volver",
+                    "El webhook de Bitrix24 lo fija el supervisor y llega a todos solos; las vendedoras no lo ven",
+                    "La dirección del servidor queda bloqueada en cada equipo; solo el supervisor puede cambiarla",
+                    "Botones con indicador de carga mientras trabajan",
+                    "Sin configurar el servidor, el programa sigue funcionando solo en este equipo, como siempre"],
+        "correcciones": ["Tus datos y tu webhook de antes se conservan: solo falta escribir la dirección del servidor para compartir"],
+    },
 }
 
 SECCIONES = (("cambios", "Cambios", "-"), ("correcciones", "Correcciones", "*"))

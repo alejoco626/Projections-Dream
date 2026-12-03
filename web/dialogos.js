@@ -6,10 +6,10 @@ const Dialogos = {
     let d = { nombre: '', mes: '', sem: '', titulo_periodo: S.estado.vista.titulo_periodo };
     if (vid) { d = await API.datos_vendedor(vid); if (d.error) return avisar(d.error); }
     const nom = h('input', { type: 'text', value: d.nombre, autocomplete: 'off', 'aria-label': 'Nombre' }), mes = h('input', { type: 'text', value: d.mes, inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Meta mensual' }), sem = h('input', { type: 'text', value: d.sem, inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Meta semanal' });
-    const campos = { nombre: nom, mes, sem };
+    const campos = { nombre: nom, mes, sem }; if (Nube.activo()) nom.disabled = true;
     const cuerpo = h('div', { class: 'fila-campos' }, h('div', null, h('label', { class: 'et' }, 'Nombre del vendedor'), nom), h('div', null, h('label', { class: 'et' }, 'Meta mensual ($)'), mes),
       h('div', null, h('label', { class: 'et' }, 'Meta semanal ($)  ·  vacío = mensual ÷ 4'), sem), h('p', { class: 'muted', style: { margin: '2px 2px 0', fontSize: '12.5px' } }, `La meta vale desde ${d.titulo_periodo} en adelante.`));
-    modal({ titulo: vid ? 'Editar vendedor' : 'Agregar vendedor', cuerpo, botones: [{ texto: 'Cancelar', valor: false },
+    modal({ titulo: Nube.activo() ? 'Metas de ' + d.nombre : vid ? 'Editar vendedor' : 'Agregar vendedor', cuerpo, botones: [{ texto: 'Cancelar', valor: false },
       { texto: 'Guardar', tipo: 'primario', fn: async (cerrar) => { const r = await API.guardar_vendedor(vid, nom.value, mes.value, sem.value);
         if (r.error) { const e = campos[r.campo]; if (e) { e.classList.add('malo'); e.focus(); setTimeout(() => e.classList.remove('malo'), 1400); } return toast(r.error, { err: true }); } cerrar(true); await cambio(); toast(vid ? 'Vendedor actualizado' : 'Vendedor agregado'); } }] });
   },

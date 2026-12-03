@@ -2,11 +2,12 @@
 """
 Proyecciones de Vendedores: ventana de escritorio con pywebview (interfaz en HTML/CSS/JS dentro de la carpeta web/).
 
-Ejecutar:  python app_web.py
+Ejecutar:  python proyecciones.py
 La logica vive en nucleo.py / servicio.py; este archivo solo abre la ventana.
 """
 import os
 import sys
+import traceback
 import webbrowser
 
 import nucleo as n
@@ -117,12 +118,29 @@ def main():
                                     background_color="#F4F6F9", maximized=True, text_select=False)
     dialogos.ventana = ventana
     ventana.events.closing += lambda: svc.cerrar()
+    ventana.events.loaded += lambda: asegurar_puente(ventana, api)
     prueba = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--autoprueba=")), None)
     gui = "edgechromium" if os.name == "nt" else None
     if prueba:
         webview.start(autoprueba, (ventana, prueba), gui=gui)
     else:
         webview.start(gui=gui, debug="--depurar" in sys.argv)
+
+
+def asegurar_puente(ventana, api):
+    """Si pywebview no dejó listo el método «invocar» (versiones distintas), lo expone a mano."""
+    import threading
+    import time
+
+    def revisar():
+        time.sleep(2.5)
+        try:
+            if ventana.evaluate_js("typeof (window.pywebview && window.pywebview.api && window.pywebview.api.invocar)") == "function":
+                return
+            ventana.expose(api.invocar)
+        except Exception:
+            traceback.print_exc()
+    threading.Thread(target=revisar, daemon=True).start()
 
 
 def autoprueba(ventana, archivo_resultado):

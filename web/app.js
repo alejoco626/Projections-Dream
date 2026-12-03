@@ -8,6 +8,7 @@ const NAV = [
   ['embudos', 'Embudos', 'M3 4h18l-7 8v6l-4 2v-8L3 4z'],
   ['reportes', 'Reportes guardados', 'M6 3h9l4 4v14H6V3zm9 0v4h4M9 12h7M9 16h7'],
   ['ajustes', 'Vendedores y metas', 'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-2a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8'],
+  ['hojas', 'Hojas y usuarios', 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01'],
   ['config', 'Configuración', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
 ];
 
@@ -30,7 +31,8 @@ const app = window.app = {
   sello() { const g = $('#guardado'); g.textContent = 'Guardado a las ' + new Date().toTimeString().slice(0, 5); g.classList.add('ok'); clearTimeout(this._sg); this._sg = setTimeout(() => g.classList.remove('ok'), 1600); },
 
   /* ---------- barra lateral ---------- */
-  menu() { const m = vaciar($('#menu')); NAV.forEach(([id, t, d]) => m.appendChild(h('button', { class: 'nav', dataset: { id }, onclick: () => this.ir(id) }, icono(d), t))); },
+  menu() { const m = vaciar($('#menu')); const rol = Nube.rol(); const oculto = { hojas: rol !== 'supervisor', ingreso: rol === 'supervisor', ajustes: rol === 'vendedor' };
+    NAV.filter(([id]) => !oculto[id]).forEach(([id, t, d]) => m.appendChild(h('button', { class: 'nav', dataset: { id }, onclick: () => this.ir(id) }, icono(d), t))); },
   /* El selector se arma una sola vez; periodo() solo actualiza su texto, el año y los meses marcados
      (asi el panel de meses no se cierra mientras se eligen varios). */
   periodo() {
@@ -68,11 +70,13 @@ const app = window.app = {
 
 async function arrancar() {
   S.estado = await API.estado();
+  if (S.estado && S.estado.nube && (S.estado.nube.pantalla === 'login' || S.estado.nube.pantalla === 'cambiar')) { Tema.paletas = S.estado.paletas; aplicarTema(S.estado.tema); await Acceso.mostrar(); }
   if (!S.estado || S.estado.error) { avisar('No se pudo iniciar: ' + ((S.estado && S.estado.error) || 'sin respuesta del programa'), 'Error'); return; }
   Tema.paletas = S.estado.paletas; aplicarTema(S.estado.tema);
   app.menu(); app.periodo();
   window.addEventListener('estado', () => { app.periodo(); });
   $('#btnTema').onclick = async () => { const nuevo = Tema.nombre === 'oscuro' ? 'claro' : 'oscuro'; aplicarTema(nuevo); await API.fijar_tema(nuevo); S.estado.tema = nuevo; app.actualizarPagina(); };
+  Sync.iniciar();
   await app.ir('panel', { animar: false });
   if (S.estado.aviso) avisar(S.estado.aviso, 'Aviso');
   setTimeout(async () => { const n = await API.novedades_pendientes(); if (n && n.notas) Dialogos.novedades(n); }, 500);

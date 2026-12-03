@@ -186,7 +186,7 @@ const IngresoPag = {
   avisos(vacio, campana = '') { this.avisoMonto.textContent = vacio ? 'El vendedor no colocó el monto en la negociación' : ''; this.avisoCamp.textContent = campana || ''; },
   async leer(manual) {
     const lead = this.lead.value; if (!lead.trim()) { if (manual) { this.autoMsg.className = 'auto'; this.autoMsg.textContent = 'Pega primero el enlace o el ID del lead.'; } return; }
-    if (!this.bitrix) { if (manual) avisar('Configura el webhook en ⚙ Configuración → Conexión con Bitrix24.'); return; }
+    if (!this.bitrix) { if (manual) avisar(S.estado.nube && S.estado.nube.rol === 'vendedor' ? 'La conexión con Bitrix24 aún no está lista. Avisa al supervisor.' : 'Configura el webhook en ⚙ Configuración → Conexión con Bitrix24.'); return; }
     this.autoMsg.className = 'auto cargando'; vaciar(this.autoMsg).append(h('span', { class: 'giro' }), `Leyendo el lead en Bitrix24…`);
     const r = await API.leer_bitrix(lead);
     if (this.lead.value !== lead) return;        // cambio de lead mientras leia
@@ -242,11 +242,15 @@ const HistorialPag = {
     this.tabla = Tabla({ alto: 430, vacio: 'No hay proyecciones con estos filtros', onDbl: (f) => IngresoPag.editar(f.id), onSel: (s) => this.alSeleccionar(s), ordenar: (c) => this.ordenar(c),
       cols: [{ id: 'n', t: '#', cls: 'c', ord: true, w: '48px' }, { id: 'fecha', t: 'Fecha', cls: 'c', ord: true }, { id: 'vend', t: 'Vendedor', ord: true, render: vendPunto }, { id: 'id', t: 'ID ↗', cls: 'c', ord: true, render: (f) => celdaEnlace(f.etq_id, f.url) },
         { id: 'lead', t: 'Lead', ord: true, cls: 'corto', render: (f) => celdaEnlace(f.lead, f.url) }, { id: 'campana', t: 'Campaña', ord: true, cls: 'corto', render: (f) => f.campana || '—' },
-        { id: 'monto', t: 'Monto', cls: 'd', ord: true, render: (f) => fm(f.monto) }, { id: 'tipo', t: 'Tipo', ord: true, render: (f) => etqTipo(f.tipo) }] });
+        { id: 'monto', t: 'Monto', cls: 'd', ord: true, render: (f) => fm(f.monto) }, { id: 'tipo', t: 'Tipo', ord: true, render: (f) => etqTipo(f.tipo) }].concat(Nube.activo() ? [{ id: 'obs', t: 'Observación', cls: 'corto', render: (f) => f.obs || '' }] : []) });
     this.estado = h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '12.5px' } });
-    this.b = { perdida: boton('Marcar Perdida', () => this.marcar('perdida'), 'chico'), exitosa: boton('Marcar Exitosa', () => this.marcar('exitosa'), 'chico'), editar: boton('Editar', () => this.editar(), 'chico'),
+    this.b = { activa: boton('Marcar Activa', () => this.marcar('activa'), 'chico'), perdida: boton('Marcar Perdida', () => this.marcar('perdida'), 'chico'), exitosa: boton('Marcar Exitosa', () => this.marcar('exitosa'), 'chico'), editar: boton('Editar', () => this.editar(), 'chico'),
       regresar: boton('Regresar a Seguimiento', () => this.regresar(), 'chico'), eliminar: boton('Eliminar', () => this.eliminar(), 'chico rojo'), deshacer: boton('Deshacer eliminación', () => deshacer().then(() => cambio()), 'chico') };
     this.resumen = h('div', { class: 'card tabla-caja', style: { marginTop: '12px' } });
+    const rolN = Nube.rol();
+    if (rolN === 'vendedor') ['activa', 'perdida', 'exitosa'].forEach((k) => (this.b[k].style.display = 'none'));
+    if (rolN !== 'supervisor') this.b.activa.style.display = 'none';
+    if (rolN === 'supervisor') ['editar', 'eliminar', 'deshacer'].forEach((k) => (this.b[k].style.display = 'none'));
     this.alSeleccionar([]);
     const c = cab('Historial', '', [boton('Exportar datos', () => Dialogos.exportar())]); this.c = c;
     this.teclas = (e) => { if (window.app.actual !== 'historial') return; if (e.key === 'Delete' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) this.eliminar(); if (e.key === 'f' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.busca.focus(); this.busca.select(); } };
@@ -254,9 +258,9 @@ const HistorialPag = {
     return h('div', { class: 'pag' }, c.el,
       h('div', { class: 'card', style: { padding: '14px', marginBottom: '12px' } }, h('div', { class: 'hl', style: { flexWrap: 'nowrap' } }, h('div', { style: { flex: 1, minWidth: '180px' } }, this.busca), h('div', { style: { width: '170px' } }, this.selV), h('div', { style: { width: '200px' } }, this.selC), boton('Limpiar filtros', () => this.limpiar())), h('div', { style: { marginTop: '10px' } }, this.chips)),
       h('div', { class: 'card tabla-caja' }, this.tabla.el, this.pieTabla = pie('')),
-      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.perdida, this.b.exitosa, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
+      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.activa, this.b.perdida, this.b.exitosa, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
   },
-  alSeleccionar(s) { if (!this.b) return; const n = s.length; ['perdida', 'exitosa', 'regresar', 'eliminar'].forEach((k) => (this.b[k].disabled = !n)); this.b.editar.disabled = n !== 1; },
+  alSeleccionar(s) { if (!this.b) return; const n = s.length; ['activa', 'perdida', 'exitosa', 'regresar', 'eliminar'].forEach((k) => (this.b[k].disabled = !n)); this.b.editar.disabled = n !== 1; },
   async actualizar() {
     const r = await API.historial(this.f.texto, this.f.vendedor, this.f.campana, this.f.tipo, this.ord.col, this.ord.inv); if (r.error) return avisar(r.error);
     this.c.sub.textContent = r.periodo;
@@ -275,7 +279,11 @@ const HistorialPag = {
   },
   ordenar(col) { if (this.ord.col === col) this.ord.inv = !this.ord.inv; else this.ord = { col, inv: false }; this.actualizar(); },
   limpiar() { this.f = { texto: '', vendedor: '(Todos)', campana: '(Todas)', tipo: '(Todos)' }; this.busca.value = ''; this.actualizar(); },
-  async marcar(t) { const ids = this.tabla.sel; if (!ids.length) return; await API.marcar(ids, t); await cambio(); toast(`Marcadas como ${t === 'perdida' ? 'perdidas' : 'exitosas'}: ${ids.length}`); },
+  async marcar(t) {
+    const ids = this.tabla.sel; if (!ids.length) return; let obs = null;
+    if (Nube.rol() === 'supervisor') { obs = await pedirTexto('Observación (opcional)', 'Nota para la vendedora, por ejemplo «Pago confirmado»'); if (obs === null || obs === undefined) return; }
+    const r = await API.marcar(ids, t, obs); if (r.error) return avisar(r.error); await cambio(); toast(`Marcadas como ${{ activa: 'activas', perdida: 'perdidas', exitosa: 'exitosas' }[t]}: ${ids.length}`);
+  },
   editar() { const id = this.tabla.sel[0]; if (id) IngresoPag.editar(id); },
   async eliminar() { const ids = this.tabla.sel; if (!ids.length) return; if (await confirmar(`¿Eliminar ${ids.length} proyección(es) seleccionada(s)?\n(Podrás deshacerlo.)`, { titulo: 'Eliminar', si: 'Eliminar', peligro: true })) eliminarConAviso(ids); },
   async regresar() {
@@ -341,12 +349,12 @@ const ReportesPag = {
 const AjustesPag = {
   id: 'ajustes', titulo: 'Vendedores y metas', skeleton: 'tabla',
   montar() {
-    this.tabla = Tabla({ multi: false, alto: 440, vacio: 'Aún no hay vendedores. Pulsa «Agregar vendedor».', onDbl: (f) => this.editar(f.id), onSel: (s) => this.sel(s), id: (f) => f.id,
+    this.tabla = Tabla({ multi: false, alto: 440, vacio: Nube.activo() ? 'Aún no hay vendedores. Créalos en «Hojas y usuarios».' : 'Aún no hay vendedores. Pulsa «Agregar vendedor».', onDbl: (f) => this.editar(f.id), onSel: (s) => this.sel(s), id: (f) => f.id,
       cols: [{ id: 'nombre', t: 'Vendedor', render: (f) => (f.total ? 'TOTAL' : vendPunto({ vendedor: f.nombre, ci: f.ci })) }, { id: 'mes', t: 'Meta mensual', cls: 'd', render: (f) => fm(f.mes) },
         { id: 'sem', t: 'Meta semanal', cls: 'd', render: (f) => (f.sem ? fm(f.sem) : `auto (${fm(f.sem_auto)})`) }, { id: 'n', t: 'Proyecciones', cls: 'c' }], filaClase: (f) => (f.total ? 'total' : '') });
     this.bs = { ed: boton('Editar', () => this.editar(), ''), del: boton('Eliminar', () => this.eliminar(), 'rojo') };
-    const c = cab('Vendedores y metas', '', [boton('Agregar vendedor', () => this.agregar(), 'primario'), this.bs.ed, this.bs.del, boton('Deshacer eliminación', () => deshacer().then(() => cambio()))]); this.c = c; this.sel([]);
-    return h('div', { class: 'pag' }, c.el, h('div', { class: 'card tabla-caja' }, this.tabla.el), h('p', { class: 'muted', style: { margin: '12px 4px' } }, 'La meta de cada vendedor vale desde el mes elegido en adelante. Si dejas la meta semanal vacía se usa la mensual ÷ 4.'));
+    const c = cab('Vendedores y metas', '', Nube.activo() ? [this.bs.ed] : [boton('Agregar vendedor', () => this.agregar(), 'primario'), this.bs.ed, this.bs.del, boton('Deshacer eliminación', () => deshacer().then(() => cambio()))]); this.c = c; this.sel([]);
+    return h('div', { class: 'pag' }, c.el, h('div', { class: 'card tabla-caja' }, this.tabla.el), h('p', { class: 'muted', style: { margin: '12px 4px' } }, (Nube.activo() ? 'Los vendedores se crean en «Hojas y usuarios». ' : '') + 'La meta de cada vendedor vale desde el mes elegido en adelante. Si dejas la meta semanal vacía se usa la mensual ÷ 4.'));
   },
   sel(s) { if (this.bs) { const hay = s.length && s[0] !== '__total__'; this.bs.ed.disabled = !hay; this.bs.del.disabled = !hay; } },
   async actualizar() {
@@ -364,22 +372,34 @@ const ConfigPag = {
   montar() { this.cont = h('div', { class: 'stagger' }); const c = cab('Configuración', 'Conexión, gráficas y datos', []); return h('div', { class: 'pag' }, c.el, this.cont); },
   async actualizar() {
     const r = await API.config(); const sec = (t, ay, ...c) => h('div', { class: 'card seccion' }, h('h2', null, t), h('p', { class: 'ayuda' }, ay), h('div', { class: 'cuerpo' }, c));
-    const hook = h('input', { type: 'text', value: r.webhook, placeholder: 'https://tuempresa.bitrix24.es/rest/1/clave/', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Webhook' });
-    const campo = h('input', { type: 'text', value: r.campo, style: { maxWidth: '260px' }, 'aria-label': 'Campo de campaña' });
+    const hook = h('input', { type: 'text', value: r.webhook, disabled: r.webhook_bloqueado, placeholder: 'https://tuempresa.bitrix24.es/rest/1/clave/', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Webhook' });
+    const campo = h('input', { type: 'text', value: r.campo, disabled: r.webhook_bloqueado, style: { maxWidth: '260px' }, 'aria-label': 'Campo de campaña' });
     const graficas = S.estado.areas_graficas.map((a) => h('div', { class: 'hl', style: { justifyContent: 'space-between', flexWrap: 'nowrap', margin: '6px 0' } }, h('span', null, a.label),
       h('div', { style: { width: '340px', maxWidth: '55%' } }, selectEl(S.estado.opciones_graficas[a.id], r.graficas[a.id], async (v) => { const x = await API.cambiar_grafica(a.id, v); if (x.error) return avisar(x.error); await refrescarEstado(); toast('Gráfica cambiada'); }, { 'aria-label': a.label }))));
-    const estadoAct = h('span', { class: 'muted' });
+    const estadoAct = h('span', { class: 'muted' }); const nb = S.estado.nube;
+    const srv = h('input', { type: 'text', value: nb.url, placeholder: 'https://script.google.com/macros/s/…/exec', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Dirección del servidor', disabled: nb.url_bloqueada || (nb.activo && nb.rol !== 'supervisor') });
+    const urlFija = nb.url_bloqueada || (nb.activo && nb.rol !== 'supervisor'); const esSup = nb.activo && nb.rol === 'supervisor';
+    const compartido = sec('Trabajo compartido', nb.activo ? `Conectado como ${nb.nombre} (${nb.rol === 'supervisor' ? 'supervisor' : 'vendedor/a'}). Los cambios se envían solos; si no hay internet se guardan aquí y se envían al volver.` : 'Para que las vendedoras y el supervisor trabajen sobre los mismos leads, pega aquí la dirección del servidor (la «URL de la aplicación web» de Google). Déjala vacía para seguir trabajando solo en este equipo.',
+      h('label', { class: 'et' }, 'Dirección del servidor'), srv,
+      urlFija ? h('p', { class: 'ayuda', style: { margin: '6px 0 0' } }, '🔒 Bloqueada en este equipo. Solo el supervisor puede cambiarla (iniciando sesión como supervisor).') : null,
+      h('div', { class: 'hl', style: { marginTop: '12px' } },
+        nb.activo ? boton('Cerrar sesión', () => Sync.salir()) : null,
+        esSup ? boton('Cambiar dirección', async () => { if (!(await confirmar('Se cerrará tu sesión para cambiar de servidor.\n\nLas vendedoras seguirán usando la dirección anterior hasta que alguien con acceso de supervisor se la cambie en su equipo.\n\n¿Continuar?', { titulo: 'Cambiar dirección', si: 'Cambiar' }))) return; const x = await API.nube_guardar_url(srv.value); if (x.error) { srv.classList.add('malo'); setTimeout(() => srv.classList.remove('malo'), 1400); return avisar(x.error); } await avisar('La dirección se cambió. Entra de nuevo con tu usuario.', 'Trabajo compartido'); location.reload(); }) : null,
+        nb.activo || urlFija ? null : boton('Guardar', async () => { const x = await API.nube_guardar_url(srv.value); if (x.error) { srv.classList.add('malo'); setTimeout(() => srv.classList.remove('malo'), 1400); return avisar(x.error); } await refrescarEstado();
+          if (x.quitada) { await avisar('Trabajo compartido desactivado. Seguirás en modo local.'); return location.reload(); } await avisar((x.conexion ? 'Servidor encontrado.' : 'La dirección se guardó, pero no se pudo comprobar: ' + (x.aviso || '')) + '\n\nAhora te pedirá usuario y contraseña.', 'Trabajo compartido'); location.reload(); }, 'primario')));
     vaciar(this.cont).append(
-      sec('Conexión con Bitrix24', 'Con el webhook, al pegar un lead se llenan solos el monto, la campaña y el vendedor.',
+      compartido,
+      r.webhook_bloqueado ? null            // el vendedor no ve nada de la conexión: la administra el supervisor
+      : sec('Conexión con Bitrix24', nb.activo ? 'Con el webhook, al pegar un lead se llenan solos el monto, la campaña y el vendedor. Lo que guardes aquí se aplica a todos los vendedores en su próxima sincronización.' : 'Con el webhook, al pegar un lead se llenan solos el monto, la campaña y el vendedor.',
         h('label', { class: 'et' }, 'Webhook de entrada'), hook, h('div', { style: { height: '10px' } }), h('label', { class: 'et' }, 'Campo de Bitrix24 con la campaña'), campo,
         h('p', { class: 'ayuda', style: { margin: '6px 0 12px' } }, 'Déjalo en «auto» para usar «Seleccione Campaña» y, si está vacío, «Campaña». Si no la encuentra, usa «Probar con un lead».'),
-        h('div', { class: 'hl' }, boton('Guardar', async () => { const x = await API.guardar_conexion(hook.value, campo.value); if (x.error) { hook.classList.add('malo'); setTimeout(() => hook.classList.remove('malo'), 1400); return avisar(x.error); } hook.value = x.webhook; await refrescarEstado(); await avisar(x.webhook ? 'Conexión guardada.' : 'Conexión desactivada (webhook vacío).'); }, 'primario'),
+        h('div', { class: 'hl' }, boton('Guardar', async () => { const x = await API.guardar_conexion(hook.value, campo.value); if (x.error) { hook.classList.add('malo'); setTimeout(() => hook.classList.remove('malo'), 1400); return avisar(x.error); } hook.value = x.webhook; await refrescarEstado(); await avisar(x.webhook ? (nb.activo ? 'Conexión guardada y compartida con todos los vendedores.' : 'Conexión guardada.') : 'Conexión desactivada (webhook vacío).'); }, 'primario'),
           boton('Probar con un lead', () => this.probar(hook.value)))),
       sec('Gráficas', 'Elige cómo se dibuja cada sección.', graficas),
       sec('Mis datos', 'Todo se guarda solo en tu computadora, en esta carpeta:', h('div', { class: 'leer-pre', style: { padding: '8px 12px', marginBottom: '12px', whiteSpace: 'normal', wordBreak: 'break-all' } }, r.ruta),
         h('div', { class: 'hl' }, boton('Importar datos', () => Dialogos.importar()), boton('Exportar datos', () => Dialogos.exportar()), boton('Abrir carpeta de datos', () => API.abrir_carpeta())),
-        h('p', { class: 'muted', style: { margin: '16px 0 8px', fontSize: '12.5px' } }, 'Zona de borrado (se hace una copia de seguridad antes de borrar todo)'),
-        h('div', { class: 'hl' }, boton('Vaciar este periodo', () => this.vaciar(), 'rojo'), boton('Borrar TODAS las proyecciones…', () => this.borrarTodo(), 'rojo'))),
+        nb.activo ? null : h('p', { class: 'muted', style: { margin: '16px 0 8px', fontSize: '12.5px' } }, 'Zona de borrado (se hace una copia de seguridad antes de borrar todo)'),
+        nb.activo ? null : h('div', { class: 'hl' }, boton('Vaciar este periodo', () => this.vaciar(), 'rojo'), boton('Borrar TODAS las proyecciones…', () => this.borrarTodo(), 'rojo'))),
       sec('Historial de regresos a Seguimiento', 'Leads que regresaron a Seguimiento: salieron de la tabla y de los totales.', h('p', { style: { margin: '0 0 10px' } }, r.n_regresos ? `${r.n_regresos} lead(s) regresado(s)` : 'Todavía no hay regresos.'), boton('Ver historial', () => Dialogos.regresos())),
       sec('Versión', `Versión ${r.version}. Cuando se publica una nueva, el programa instalado te avisa al abrirlo.`, h('div', { class: 'hl' }, boton('Buscar actualización', () => app.buscarActualizacion(true)), estadoAct)));
   },

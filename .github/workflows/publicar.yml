@@ -24,6 +24,9 @@ jobs:
       - name: Instalar dependencias
         run: pip install pyinstaller pywebview
 
+      - name: Pruebas del servidor de Google (simulador en Node)
+        run: node servidor/prueba/pruebas.js
+
       - name: Ejecutar pruebas
         run: python -m unittest discover -s tests -t . -v
 
@@ -40,7 +43,7 @@ jobs:
           --collect-all webview
           --collect-all pythonnet
           --collect-all clr_loader
-          app_web.py
+          proyecciones.py
 
       - name: Probar que la ventana abre y dibuja el panel
         shell: pwsh
