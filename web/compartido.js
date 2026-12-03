@@ -169,19 +169,19 @@ const HojasPag = {
         cerrar(true); await cambio(); await claveTemporal('Usuario creado', `Entrega estos datos a ${nom.value.trim()}:`, r.usuario, r.clave_temporal); } }] });
   },
   async reset() { const u = this.tU.sel[0]; if (!u) return; if (!(await confirmar(`¿Reiniciar la contraseña de «${u}»?\n\nLa actual deja de servir y se le pedirá crear una nueva al entrar.`, { titulo: 'Reiniciar contraseña', si: 'Reiniciar' }))) return;
-    const r = await API.nube_reset_clave(u); if (r.error) return avisar(r.error); await claveTemporal('Contraseña reiniciada', `Nueva contraseña temporal de ${u}:`, u, r.clave_temporal);
+    const r = await trabajar(this.bu.reset, () => API.nube_reset_clave(u)); if (r.error) return avisar(r.error); await claveTemporal('Contraseña reiniciada', `Nueva contraseña temporal de ${u}:`, u, r.clave_temporal);
     if (r.propia) { toast('Reiniciaste tu propia contraseña: vuelve a entrar.'); await API.nube_salir(); location.reload(); } },
   async alternar() { const u = this.tU.sel[0]; const f = this.tU.filas.find((x) => x.usuario === u); if (!f) return;
     if (f.activo && !(await confirmar(`¿Dar de baja a «${f.usuario}»?\n\nNo podrá entrar y su sesión se cierra al instante. Sus datos se conservan.`, { titulo: 'Dar de baja', si: 'Dar de baja', peligro: true }))) return;
-    const r = await API.nube_estado_usuario(u, !f.activo); if (r.error) return avisar(r.error); await cambio(); toast(f.activo ? 'Usuario dado de baja' : 'Usuario dado de alta'); },
+    await trabajar(this.bu.baja, async () => { const r = await API.nube_estado_usuario(u, !f.activo); if (r.error) return avisar(r.error); await cambio(); toast(f.activo ? 'Usuario dado de baja' : 'Usuario dado de alta'); }); },
   async borrar() { const u = this.tU.sel[0]; const f = this.tU.filas.find((x) => x.usuario === u); if (!f) return;
     if (!(await confirmar(`¿Borrar a «${f.usuario}»?\n\nSe elimina el usuario y ya no podrá entrar. Los leads que ya registró se conservan en las hojas de Google. Esto no se puede deshacer; si solo quieres impedirle el acceso por un tiempo, usa «Dar de baja».`, { titulo: 'Borrar usuario', si: 'Borrar', peligro: true }))) return;
-    const r = await API.nube_borrar_usuario(u); if (r.error) return avisar(r.error); await cambio(); toast('Usuario borrado'); },
+    await trabajar(this.bu.borrar, async () => { const r = await API.nube_borrar_usuario(u); if (r.error) return avisar(r.error); await cambio(); toast('Usuario borrado'); }); },
   async crearLibro() { if (!(await confirmar(`Se creará (si no existe) el libro de ${mesLargo(this.per)} con una hoja para cada vendedor/a activo/a.\n\nPuede tardar unos segundos.`, { titulo: 'Crear libro del mes', si: 'Crear' }))) return;
-    const r = await API.nube_crear_libro(this.per); if (r.error) return avisar(r.error); await cambio(); toast(r.creadas ? `Hojas creadas: ${r.creadas}` : 'No faltaba ninguna hoja'); },
+    await trabajar(this.bh.libro, async () => { const r = await API.nube_crear_libro(this.per); if (r.error) return avisar(r.error); await cambio(); toast(r.creadas ? `Hojas creadas: ${r.creadas}` : 'No faltaba ninguna hoja'); }); },
   async bajaHoja() { const v = this.tH.sel[0]; const f = this.tH.filas.find((x) => x.vid === v); if (!f) return;
     if (!(await confirmar(`¿Dar de baja la hoja de ${f.nombre} en ${mesLargo(this.per)}?\n\nDeja de recibir leads; lo que tiene se conserva.`, { titulo: 'Dar de baja la hoja', si: 'Dar de baja', peligro: true }))) return;
-    const r = await API.nube_baja_hoja(this.per, v); if (r.error) return avisar(r.error); await cambio(); toast('Hoja dada de baja'); },
-  async altaHoja() { const v = this.tH.sel[0]; if (!v) return; const r = await API.nube_crear_hoja(this.per, v); if (r.error) return avisar(r.error); await cambio(); toast('Hoja reactivada'); },
+    await trabajar(this.bh.baja, async () => { const r = await API.nube_baja_hoja(this.per, v); if (r.error) return avisar(r.error); await cambio(); toast('Hoja dada de baja'); }); },
+  async altaHoja() { const v = this.tH.sel[0]; if (!v) return; await trabajar(this.bh.alta, async () => { const r = await API.nube_crear_hoja(this.per, v); if (r.error) return avisar(r.error); await cambio(); toast('Hoja reactivada'); }); },
 };
 PAGINAS.hojas = HojasPag;

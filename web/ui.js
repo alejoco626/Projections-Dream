@@ -89,10 +89,19 @@ function modal({ titulo, cuerpo, botones, ancho = 460, cerrarConFondo = true, al
     const tecla = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); cerrar(undefined); }
       if (e.key === 'Enter' && !e.shiftKey && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
-        const p = botones.find((b) => !(b instanceof Node) && (b.tipo === 'primario' || b.tipo === 'peligro')); if (p) { e.preventDefault(); p.fn ? p.fn(cerrar) : cerrar(p.valor); }
+        const p = botones.find((b) => !(b instanceof Node) && (b.tipo === 'primario' || b.tipo === 'peligro')); if (p) { e.preventDefault(); correr(elDe.get(p), p); }
       }
     };
-    const btns = (botones || []).map((b) => b instanceof Node ? b : h('button', { class: 'btn ' + (b.tipo || ''), onclick: () => (b.fn ? b.fn(cerrar) : cerrar(b.valor)), 'data-valor': String(b.valor) }, b.texto));
+    // Un botón con acción (fn) muestra un girito y no se puede pulsar dos veces hasta que la acción termina.
+    const elDe = new Map();
+    const correr = (el, b) => {
+      if (!b.fn) return cerrar(b.valor);
+      if (!el || el.dataset.ocupado) return;
+      el.dataset.ocupado = '1'; el.classList.add('ocupado'); el.setAttribute('aria-busy', 'true');
+      const giro = h('span', { class: 'giro' }); el.prepend(giro);
+      Promise.resolve().then(() => b.fn(cerrar)).finally(() => { giro.remove(); el.classList.remove('ocupado'); el.removeAttribute('aria-busy'); delete el.dataset.ocupado; });
+    };
+    const btns = (botones || []).map((b) => { if (b instanceof Node) return b; const el = h('button', { class: 'btn ' + (b.tipo || ''), onclick: () => correr(el, b), 'data-valor': String(b.valor) }, b.texto); elDe.set(b, el); return el; });
     const modalEl = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', style: { '--ancho': ancho + 'px' } },
       titulo ? h('div', { class: 'modal-cab' }, h('h3', null, titulo)) : null,
       h('div', { class: 'modal-cuerpo' }, cuerpo),
@@ -144,6 +153,13 @@ function segmentado(opciones, valor, onchange) {
   return cont;
 }
 function boton(texto, onclick, tipo = '', extra = {}) { return h('button', Object.assign({ class: 'btn ' + tipo, onclick }, extra), texto); }
+/* Pone un girito en el botón y lo bloquea mientras dura la acción (sin tocar su estado habilitado/deshabilitado). */
+function trabajar(btn, fn) {
+  if (!btn || btn.dataset.ocupado) return Promise.resolve();
+  btn.dataset.ocupado = '1'; btn.classList.add('ocupado'); btn.setAttribute('aria-busy', 'true');
+  const giro = h('span', { class: 'giro' }); btn.prepend(giro);
+  return Promise.resolve().then(fn).finally(() => { giro.remove(); btn.classList.remove('ocupado'); btn.removeAttribute('aria-busy'); delete btn.dataset.ocupado; });
+}
 /* boton que muestra un girito mientras trabaja la llamada */
 function enCurso(btn, promesaFn) {
   return async (...a) => {

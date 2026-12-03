@@ -107,6 +107,8 @@ button { cursor: pointer; }
 .btn.peligro:hover { background: var(--btn-r-h); }
 .btn.chico { padding: 5px 11px; font-size: 12.5px; border-radius: 9px; }
 .btn[disabled] { opacity: .5; pointer-events: none; }
+.btn.ocupado { pointer-events: none; opacity: .82; cursor: progress; }
+.btn.ocupado .giro { margin-right: 8px; }
 .btn .giro { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: gira .7s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }
 
