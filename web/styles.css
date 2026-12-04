@@ -10,7 +10,7 @@
   --sombra: 0 1px 2px rgba(16,40,64,.06), 0 6px 18px rgba(16,40,64,.06);
   --sombra-alta: 0 10px 34px rgba(16,40,64,.18);
   --r: 16px; --r-s: 10px;
-  --t-rapida: 140ms; --t: 200ms; --t-lenta: 280ms;
+  --t-rapida: 140ms; --t: 200ms; --t-lenta: 240ms;
   --ease: cubic-bezier(.22,.7,.2,1);
   --fuente: "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
 }
@@ -90,7 +90,7 @@ button { cursor: pointer; }
 .card h2 { margin: 0 0 2px; font-size: 15.5px; font-weight: 650; }
 .card .ayuda { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
 .rejilla { display: grid; gap: 14px; }
-.stagger > * { animation: entra var(--t-lenta) var(--ease) both; animation-delay: calc(var(--i, 0) * 32ms); }
+.stagger > * { animation: entra var(--t-lenta) var(--ease) both; animation-delay: calc(min(var(--i, 0), 8) * 24ms); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid transparent; border-radius: 11px; padding: 8px 15px;
   font-weight: 600; font-size: 13.5px; background: var(--azul-palido); color: var(--azul); white-space: nowrap;
