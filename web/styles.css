@@ -1,6 +1,6 @@
-/* Proyecciones de Vendedores - estilos */
-   Colores: los pone app.js desde la paleta de nucleo.py (claro / oscuro) como variables --azul, --corinto, ...
-   Animaciones: todas entre 120 y 260 ms (suaves pero rapidas); se apagan con "reducir movimiento". */
+/* Proyecciones de Vendedores - estilos
+   Los colores los pone app.js desde la paleta de nucleo.py (claro y oscuro).
+   Las animaciones duran entre 120 y 260 ms y se apagan con "reducir movimiento". */
 :root {
   --azul:#003D6B; --azul-h:#002E50; --azul-med:#2F6FA3; --azul-claro:#8DB4D6; --azul-palido:#E6EDF4; --azul-palido-h:#D5E1EC;
   --corinto:#960018; --corinto-h:#760013; --corinto-med:#B84A5C; --corinto-palido:#F5E6E9;
