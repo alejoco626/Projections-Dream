@@ -1,13 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Servicio: el "cerebro" de la app, sin ninguna interfaz.
+Servicio: aqui esta el funcionamiento de la app, sin pantalla.
 
-Es lo que antes vivia en la clase App (Tkinter): el estado (meses, semana, medida), los datos, guardar,
-eliminar/deshacer, reportes, importar/exportar, Bitrix24 y actualizaciones. La ventana (pywebview) y las pruebas
-llaman a estos metodos; todos devuelven diccionarios simples (JSON) y nunca abren ventanas de aviso por si solos:
-los avisos y las preguntas las muestra la interfaz web.
-
-Convencion de respuesta:  {"ok": True, ...}  o  {"error": "texto", "campo": "nombre del campo (opcional)"}.
+Maneja los datos, guardar, eliminar/deshacer, reportes, importar/exportar, Bitrix24 y actualizaciones.
+La ventana (pywebview) y las pruebas llaman estos metodos y todos devuelven diccionarios:
+{"ok": True, ...} o {"error": "texto", "campo": "nombre del campo (opcional)"}.
+Los avisos los muestra la interfaz web.
 """
 import json
 import os
@@ -73,7 +71,7 @@ class Servicio(Compartido):
         self._lock = threading.RLock()
         self._cmp_init()
 
-    # ------------------------------------------------------------------ estado
+    # estado
     def _serializar(self):
         return json.dumps(self.datos, ensure_ascii=False, indent=1)
 
@@ -172,7 +170,7 @@ class Servicio(Compartido):
         if guardar:
             self.guardar_todo()
 
-    # ---------------------------------------------------------------- arranque
+    # arranque
     def estado(self):
         """Todo lo que la interfaz necesita al abrir (y despues de cambios que afectan a varias secciones)."""
         cfg = self.datos["config"]
@@ -220,7 +218,7 @@ class Servicio(Compartido):
         self.guardar_todo()
         return {"ok": True}
 
-    # ------------------------------------------------------------------ panel
+    # panel
     def panel(self):
         m = self.reporte()
         top = m["campanas"][0] if m["campanas"] and m["campanas"][0]["neto"] > 0 else None
@@ -230,7 +228,7 @@ class Servicio(Compartido):
                 "semanas_vend": {f["id"]: [[s["filas"][f["id"]]["neto"], s["filas"][f["id"]]["proy"]] for s in m["semanas"]]
                                  for f in m["filas"]}}
 
-    # --------------------------------------------------------------- campañas
+    # campañas
     def campanas(self, vendedor=TODOS):
         regs = self.registros_filtrados()
         if vendedor != TODOS:
@@ -242,7 +240,7 @@ class Servicio(Compartido):
                 "vendedores": [TODOS] + [v["nombre"] for v in self.datos["vendedores"]], "vendedor": vendedor,
                 "tipo_rank": self.grafica("rank"), "tipo_dona": self.grafica("dona"), "vista": self._vista()}
 
-    # ---------------------------------------------------------------- embudos
+    # embudos
     def embudos(self):
         regs = self.registros_filtrados()
         items = [{"id": "TOTAL", "nombre": "Equipo (todos)", "ci": None, "embudo": n.calcular_embudo(regs)}]
@@ -252,7 +250,7 @@ class Servicio(Compartido):
         return {"ok": True, "items": items, "cuando": self.cuando(), "tipo": self.grafica("embudo"),
                 "medida": self.medida, "vista": self._vista()}
 
-    # --------------------------------------------------------------- historial
+    # historial
     def _fila(self, pos, r):
         d = date.fromisoformat(r["fecha"])
         return {"id": r["id"], "n": pos, "fecha": d.strftime("%d/%m/%Y"), "fecha_iso": r["fecha"], "vend": r["vend"],
@@ -384,7 +382,7 @@ class Servicio(Compartido):
         self.guardar_todo()
         return {"ok": True, "n": k}
 
-    # ----------------------------------------------------------------- ingreso
+    # ingreso
     def ingreso(self):
         regs = self.registros
         por = {t: sum(r["monto"] for r in regs if r["tipo"] == t) for t in TIPOS_ORDEN}
@@ -484,7 +482,7 @@ class Servicio(Compartido):
         self.guardar_todo()
         return {"ok": True}
 
-    # --------------------------------------------------- vendedores y metas
+    # vendedores y metas
     def vendedores_metas(self):
         filas = []
         todos = [r for regs in self.datos["periodos"].values() for r in regs]
@@ -560,7 +558,7 @@ class Servicio(Compartido):
         self.guardar_todo()
         return {"ok": True}
 
-    # ---------------------------------------------------------------- reportes
+    # reportes
     def guardar_reporte(self, reemplazar=False):
         m = self.reporte()
         previos = [x for x in self.datos["reportes"] if x["clave"] == m["clave"] and x["vista"] == m["vista"] and x["semana"] == m["semana"]]
@@ -646,7 +644,7 @@ class Servicio(Compartido):
         self.ui.externo(carpeta)
         return {"ok": True, "ruta": carpeta}
 
-    # ----------------------------------------------------------- configuracion
+    # configuracion
     def config(self):
         c = self.datos["config"]
         oculto = self.modo_compartido and self.rol == "vendedor"       # al vendedor no se le muestra ni se le deja cambiar
@@ -724,7 +722,7 @@ class Servicio(Compartido):
         return {"ok": True, "n": len(self.registros), "total": sum(len(v) for v in self.datos["periodos"].values()),
                 "titulo_periodo": n.nombre_periodo(self.clave())}
 
-    # -------------------------------------------------------------- importar
+    # importar
     def imp_plantilla(self):
         ruta = self.ui.guardar("plantilla_proyecciones.xlsx", ".xlsx", [("Excel", "*.xlsx")])
         if not ruta:
@@ -781,7 +779,7 @@ class Servicio(Compartido):
         self._imp = None
         return {"ok": True, "nuevos": r["nuevos"], "total": r["total"]}
 
-    # -------------------------------------------------------------- exportar
+    # exportar
     def _exp_contenido(self, o):
         formato = int(o.get("formato", 0))
         claves = self.claves() if o.get("alcance", "elegidos") == "elegidos" else sorted(self.datos["periodos"])
@@ -846,7 +844,7 @@ class Servicio(Compartido):
         self._expo = getattr(self, "_expo", set()) | {os.path.abspath(ruta)}
         return {"ok": True, "n": k, "ruta": ruta}
 
-    # -------------------------------------------------------- actualizaciones
+    # actualizaciones
     def novedades_pendientes(self):
         if not getattr(sys, "frozen", False):
             return {"ok": True, "notas": None}

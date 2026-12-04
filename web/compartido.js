@@ -5,7 +5,7 @@ const Nube = {
   rol() { return this.activo() ? S.estado.nube.rol : ''; },
 };
 
-/* ------------------------------------------------------------------ acceso (usuario y contraseña) */
+// acceso (usuario y contraseña)
 const Acceso = {
   mostrar() {
     return new Promise((listo) => {
@@ -57,7 +57,7 @@ const Acceso = {
   },
 };
 
-/* ------------------------------------------------------------------ usuario y sincronización en la barra lateral */
+// usuario y sincronización en la barra lateral
 const Sync = {
   _ver: null, _avisos: '', _t: null,
   iniciar() {
@@ -101,7 +101,7 @@ const Sync = {
   },
 };
 
-/* ------------------------------------------------------------------ Hojas y usuarios (supervisor) */
+// Hojas y usuarios (supervisor)
 /* Copia al portapapeles: primero desde Python (portapapeles del sistema), que es lo que sí funciona dentro de la ventana de
    escritorio; si no, con el navegador. Devuelve true si se copió. */
 async function copiarTexto(texto) {

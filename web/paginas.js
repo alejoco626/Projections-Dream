@@ -1,9 +1,8 @@
-/* Paginas de la app. Cada pagina es un objeto { id, titulo, montar(), actualizar(), skeleton } que app.js maneja:
-   montar() dibuja el marco una vez; actualizar() vuelve a pedir los datos al programa y actualiza solo lo que cambio. */
+// Paginas de la app. Cada pagina tiene id, titulo, montar(), actualizar() y skeleton; app.js las maneja.
 'use strict';
 const S = { estado: null };       // estado general (lo llena app.js)
 
-/* ------------------------------------------------------------- piezas comunes */
+// piezas comunes
 function cab(titulo, sub, acciones) {
   const s = h('div', { class: 'sub' }, sub || '');
   return { el: h('div', { class: 'cab' }, h('div', null, h('h1', null, titulo), s), h('div', { class: 'acciones' }, acciones || [])), sub: s };
@@ -72,7 +71,7 @@ const etqTipo = (t) => h('span', { class: 'etq ' + t }, { activa: 'Activa', perd
 const vendPunto = (f) => h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '7px' } }, h('i', { class: 'punto', style: { background: colorVend(f.ci).s } }), f.vendedor);
 function pie(txt) { return h('div', { class: 'pie-tabla' }, txt); }
 
-/* ============================================================= PANEL */
+// PANEL
 const PanelPag = {
   id: 'panel', titulo: 'Panel principal', skeleton: 'panel',
   montar() {
@@ -125,7 +124,7 @@ const PanelPag = {
     if (await confirmar(`PDF creado (${r.laminas} láminas).\n¿Abrirlo ahora?`, { titulo: 'PDF listo', si: 'Abrir', no: 'Cerrar' })) API.abrir_ruta(r.ruta); },
 };
 
-/* ============================================================= INGRESAR */
+// INGRESAR
 const IngresoPag = {
   id: 'ingreso', titulo: 'Ingresar reporte', skeleton: 'form',
   montar() {
@@ -231,7 +230,7 @@ async function deshacer() {
   await cambio(); toast(`Se restauró ${r.vendedor ? 'al vendedor y sus ' : ''}${r.n} proyección(es).`);
 }
 
-/* ============================================================= HISTORIAL */
+// HISTORIAL
 const HistorialPag = {
   id: 'historial', titulo: 'Historial', skeleton: 'tabla',
   montar() {
@@ -293,7 +292,7 @@ const HistorialPag = {
   },
 };
 
-/* ============================================================= CAMPAÑAS */
+// CAMPAÑAS
 const CampanasPag = {
   id: 'campanas', titulo: 'Campañas', skeleton: 'tarjetas',
   montar() {
@@ -314,7 +313,7 @@ const CampanasPag = {
   },
 };
 
-/* ============================================================= EMBUDOS */
+// EMBUDOS
 const EmbudosPag = {
   id: 'embudos', titulo: 'Embudos', skeleton: 'tarjetas',
   montar() { this.grid = h('div', { class: 'embudos stagger' }); const c = cab('Embudos', '', []); this.c = c; this.acc = c.el.querySelector('.acciones'); return h('div', { class: 'pag' }, c.el, this.grid); },
@@ -327,7 +326,7 @@ const EmbudosPag = {
   },
 };
 
-/* ============================================================= REPORTES GUARDADOS */
+// REPORTES GUARDADOS
 const ReportesPag = {
   id: 'reportes', titulo: 'Reportes guardados', skeleton: 'tabla',
   montar() {
@@ -345,7 +344,7 @@ const ReportesPag = {
   async eliminar() { const id = this.tabla.sel[0]; const f = this.tabla.filas.find((x) => x.id === id); if (!f) return; if (await confirmar(`¿Eliminar el reporte «${f.titulo}»?\nEsta acción no se puede deshacer.`, { titulo: 'Eliminar reporte', si: 'Eliminar', peligro: true })) { await API.eliminar_reporte(id); await cambio(); } },
 };
 
-/* ============================================================= VENDEDORES Y METAS */
+// VENDEDORES Y METAS
 const AjustesPag = {
   id: 'ajustes', titulo: 'Vendedores y metas', skeleton: 'tabla',
   montar() {
@@ -366,7 +365,7 @@ const AjustesPag = {
     if (await confirmar(`¿Eliminar a ${f.nombre}?\n\nTambién se eliminarán sus ${f.n} proyección(es) y sus metas.\n(Podrás deshacerlo.)`, { titulo: 'Eliminar vendedor', si: 'Eliminar', peligro: true })) { const r = await API.eliminar_vendedor(id); if (r.error) return avisar(r.error); await cambio(); toast('Vendedor eliminado', { accion: { texto: 'Deshacer', fn: deshacer } }); } },
 };
 
-/* ============================================================= CONFIGURACION */
+// CONFIGURACION
 const ConfigPag = {
   id: 'config', titulo: 'Configuración', skeleton: 'form',
   montar() { this.cont = h('div', { class: 'stagger' }); const c = cab('Configuración', 'Conexión, gráficas y datos', []); return h('div', { class: 'pag' }, c.el, this.cont); },
@@ -381,7 +380,7 @@ const ConfigPag = {
     const urlFija = nb.url_bloqueada || (nb.activo && nb.rol !== 'supervisor'); const esSup = nb.activo && nb.rol === 'supervisor';
     const compartido = sec('Trabajo compartido', nb.activo ? `Conectado como ${nb.nombre} (${nb.rol === 'supervisor' ? 'supervisor' : 'vendedor/a'}). Los cambios se envían solos; si no hay internet se guardan aquí y se envían al volver.` : 'Para que las vendedoras y el supervisor trabajen sobre los mismos leads, pega aquí la dirección del servidor (la «URL de la aplicación web» de Google). Déjala vacía para seguir trabajando solo en este equipo.',
       h('label', { class: 'et' }, 'Dirección del servidor'), srv,
-      urlFija ? h('p', { class: 'ayuda', style: { margin: '6px 0 0' } }, '🔒 Bloqueada en este equipo. Solo el supervisor puede cambiarla (iniciando sesión como supervisor).') : null,
+      urlFija ? h('p', { class: 'ayuda', style: { margin: '6px 0 0' } }, 'Bloqueada en este equipo. Solo el supervisor puede cambiarla (iniciando sesión como supervisor).') : null,
       h('div', { class: 'hl', style: { marginTop: '12px' } },
         nb.activo ? boton('Cerrar sesión', () => Sync.salir()) : null,
         esSup ? boton('Cambiar dirección', async () => { if (!(await confirmar('Se cerrará tu sesión para cambiar de servidor.\n\nLas vendedoras seguirán usando la dirección anterior hasta que alguien con acceso de supervisor se la cambie en su equipo.\n\n¿Continuar?', { titulo: 'Cambiar dirección', si: 'Cambiar' }))) return; const x = await API.nube_guardar_url(srv.value); if (x.error) { srv.classList.add('malo'); setTimeout(() => srv.classList.remove('malo'), 1400); return avisar(x.error); } await avisar('La dirección se cambió. Entra de nuevo con tu usuario.', 'Trabajo compartido'); location.reload(); }) : null,

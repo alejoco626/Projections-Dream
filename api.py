@@ -2,9 +2,9 @@
 """
 Puente entre la ventana web y el Servicio.
 
-pywebview expone a JavaScript los metodos publicos de este objeto (window.pywebview.api.<metodo>(...)).
-Cada llamada corre en su propio hilo, asi que leer Bitrix24 o descargar una actualizacion no congela la ventana.
-Los errores inesperados nunca llegan como excepcion a la pagina: se devuelven como {"error": "..."}.
+pywebview deja llamar desde JavaScript a los metodos publicos de este objeto. Cada llamada corre en su
+propio hilo para que leer Bitrix24 o descargar una actualizacion no congele la ventana. Si hay un error
+se devuelve como {"error": "..."} en lugar de lanzar la excepcion.
 """
 import traceback
 

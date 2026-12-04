@@ -1,17 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Modo compartido: vendedoras y supervisor trabajan sobre las mismas hojas de Google (servidor/Code.gs).
+Modo compartido: las vendedoras y el supervisor usan las mismas hojas de Google (servidor/Code.gs).
 
-Idea central: la app siempre trabaja con una COPIA LOCAL (un archivo por usuario en la carpeta «compartido») y la
-sincroniza por DIFERENCIAS. Para cada registro se recuerda el «hash» de lo último que el servidor tiene
-(datos["compartido"]["synced"]); lo que difiere es lo pendiente por subir. Así:
-  - sin internet todo sigue funcionando y lo pendiente se sube solo al volver (la copia pendiente ES el archivo local);
-  - subir dos veces lo mismo no duplica nada;
-  - importar, editar o borrar no necesitan avisar a nadie: la diferencia se detecta sola.
+La app trabaja siempre con una copia local por usuario y sincroniza solo las diferencias: de cada
+registro guarda un hash de lo ultimo que tiene el servidor (datos["compartido"]["synced"]) y lo que
+cambie se sube. Sin internet sigue funcionando y al volver se sube lo pendiente.
 
-Quién es dueño de qué (el servidor lo vuelve a validar, esto solo evita errores y mensajes tardíos):
-  vendedora  : fecha, lead, campaña y monto de SUS registros. El estado (Activa / Perdida / Exitosa) y la observación vienen del servidor.
-  supervisor : el estado y la observación de todos. No escribe leads de las vendedoras.
+Permisos: la vendedora edita fecha, lead, campaña y monto de sus registros; el estado y la observacion
+los pone el supervisor. El servidor vuelve a validar todo.
 """
 import hashlib
 import json
@@ -78,7 +74,7 @@ class Compartido:
         self._abrir_nube = None       # las pruebas pueden poner aquí otro "urlopen"
         self.auto_sync = True
 
-    # ----------------------------------------------------------------- ayudas
+    # ayudas
     @property
     def modo_compartido(self):
         return bool(self.sesion and self._local)
@@ -113,7 +109,7 @@ class Compartido:
             self._nube = nube.Nube(self._url(), abrir=self._abrir_nube)
         return self._nube
 
-    # ------------------------------------------------------------------ estado para la interfaz
+    # estado para la interfaz
     def nube_resumen(self):
         s = self.sesion
         pantalla = "local"
@@ -144,7 +140,7 @@ class Compartido:
         return {"activo": True, "pendientes": pend, "ultima": e["ultima"], "error": e["error"], "avisos": list(e["avisos"]),
                 "version": e["version"], "ocupado": e["ocupado"], "conectado": e["conectado"]}
 
-    # ------------------------------------------------------------------ configuración, entrada y salida
+    # configuración, entrada y salida
     def nube_guardar_url(self, url):
         if self.modo_compartido:
             if self.rol != "supervisor":
@@ -286,7 +282,7 @@ class Compartido:
         self._arrancar_hilo()
         return {"ok": True, "sync": res}
 
-    # ------------------------------------------------------------------ acceso sin conexión
+    # acceso sin conexión
     def _leer_acceso(self, usuario):
         try:
             with open(self._ruta_cmp(usuario, ".acceso.json"), "r", encoding="utf-8") as f:
@@ -307,7 +303,7 @@ class Compartido:
         except OSError:
             pass
 
-    # ------------------------------------------------------------------ llamadas con sesión
+    # llamadas con sesión
     def _login_silencioso(self):
         s = self.sesion
         if not self._clave_mem:
@@ -403,7 +399,7 @@ class Compartido:
         self.nube_sincronizar()
         return {"ok": True, "id": vid}
 
-    # ------------------------------------------------------------------ diferencias pendientes
+    # diferencias pendientes
     def _ops_pendientes(self):
         """([(clave, operación, hash)], …) con lo que el servidor aún no tiene. Llamar con self._lock tomado."""
         s, cmp_ = self.sesion, self.datos["compartido"]
@@ -439,7 +435,7 @@ class Compartido:
         pers.update(op["p"] for _, op, _ in ops)
         return sorted(pers, reverse=True)[:12]
 
-    # ------------------------------------------------------------------ sincronizar
+    # sincronizar
     def nube_sincronizar(self, esperar=False):
         """esperar=True: tras una acción del supervisor se espera a que acabe la sincronización en curso (si la hay) para
         que la pantalla vea enseguida lo recién creado, en vez de saltarse la sincronización."""
@@ -595,7 +591,7 @@ class Compartido:
                     lista.remove(r)
                     synced.pop(key, None)
 
-    # ------------------------------------------------------------------ sincronización automática
+    # sincronización automática
     def _arrancar_hilo(self):
         self._parar.clear()
         if not self.auto_sync:

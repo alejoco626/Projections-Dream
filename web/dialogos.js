@@ -1,7 +1,7 @@
-/* Ventanas emergentes: vendedor, regresos, reporte guardado, importar, exportar, ejemplo, actualizaciones, novedades. */
+// Ventanas emergentes: vendedor, regresos, reportes, importar, exportar, novedades y actualizaciones.
 'use strict';
 const Dialogos = {
-  /* ---------- agregar / editar vendedor ---------- */
+  // agregar / editar vendedor
   async vendedor(vid) {
     let d = { nombre: '', mes: '', sem: '', titulo_periodo: S.estado.vista.titulo_periodo };
     if (vid) { d = await API.datos_vendedor(vid); if (d.error) return avisar(d.error); }
@@ -14,7 +14,7 @@ const Dialogos = {
         if (r.error) { const e = campos[r.campo]; if (e) { e.classList.add('malo'); e.focus(); setTimeout(() => e.classList.remove('malo'), 1400); } return toast(r.error, { err: true }); } cerrar(true); await cambio(); toast(vid ? 'Vendedor actualizado' : 'Vendedor agregado'); } }] });
   },
 
-  /* ---------- historial de regresos a Seguimiento ---------- */
+  // historial de regresos a Seguimiento
   async regresos() {
     const r = await API.regresos(); const info = h('p', { class: 'muted', style: { margin: '2px 0 10px' } });
     const btn = boton('Restaurar seleccionados', null, 'primario'); btn.disabled = true;
@@ -27,7 +27,7 @@ const Dialogos = {
     modal({ titulo: 'Historial de regresos a Seguimiento', ancho: 940, cuerpo: [info, h('div', { class: 'card tabla-caja', style: { padding: '4px' } }, t.el)], botones: [btn, { texto: 'Cerrar', valor: true }] });
   },
 
-  /* ---------- detalle de un reporte guardado ---------- */
+  // detalle de un reporte guardado
   async verReporte(rid) {
     const r = await API.reporte_guardado(rid); if (r.error) return avisar(r.error); const m = r.modelo, top = m.campanas[0];
     const filas = m.filas.concat([Object.assign({}, m.equipo, { nombre: 'Equipo', meta_mes: r.mes_total, meta_sem: r.sem_total, _t: true })]);
@@ -39,7 +39,7 @@ const Dialogos = {
       botones: [{ texto: 'Descargar PDF', fn: () => PanelPag.pdf(rid) }, { texto: 'Cerrar', tipo: 'primario', valor: true }] });
   },
 
-  /* ---------- ejemplo de archivo para importar ---------- */
+  // ejemplo de archivo para importar
   ejemplo() {
     const enc = ['Fecha', 'Asesor', 'Enlace', 'Campaña', 'Monto', 'Estado'];
     const filas = [['06/11/2026', 'Lesly', 'https://dreamtravel.bitrix24.es/crm/deal/details/472763/', 'Personalizado boston', '1,323.80', 'Exitosa'], ['06/11/2026', 'Susana', '474865', 'Madrid', '18,810.00', 'Activa'], ['03/11/2026', 'Debi', 'https://dreamtravel.bitrix24.es/crm/deal/details/471002/', 'Cancún', '2,500.00', 'Perdida']];
@@ -53,7 +53,7 @@ const Dialogos = {
       botones: [{ texto: 'Cerrar', tipo: 'primario', valor: true }] });
   },
 
-  /* ---------- importar ---------- */
+  // importar
   importar() {
     let enc = [], campos = [], hay = false;
     const NINGUNA = '(no importar)', selects = {}, mapaDiv = h('div', { class: 'mapa-col' }), vista = h('div', { class: 'leer-pre', style: { minHeight: '260px' } }, 'Elige un archivo para ver la vista previa.');
@@ -83,7 +83,7 @@ const Dialogos = {
     modal({ titulo: 'Importar datos', ancho: 1000, cuerpo: [cuerpo, h('div', { style: { marginTop: '12px' } }, lbl)], botones: [btnImp, { texto: 'Cerrar', valor: true }], alMostrar: (m, c) => (cerrarImp = c) });
   },
 
-  /* ---------- exportar ---------- */
+  // exportar
   async exportar() {
     const info = await API.exp_info(); const o = { formato: 0, alcance: 'elegidos', tipos: ['activa', 'perdida', 'exitosa'], preset: 0, columnas: info.columnas.filter((c) => c.defecto).map((c) => c.id), nombres: {}, extras: [] };
     info.columnas.forEach((c) => (o.nombres[c.id] = c.nombre));
@@ -106,13 +106,13 @@ const Dialogos = {
     refrescar();
   },
 
-  /* ---------- novedades tras actualizar ---------- */
+  // novedades tras actualizar
   novedades(r) {
     const cuerpo = r.notas.map((s) => [h('h4', { style: { margin: '14px 0 6px', fontSize: '14.5px' } }, s.titulo), h('ul', { class: 'lista-mod', style: { margin: 0, paddingLeft: '18px' } }, s.items.map((i) => h('li', null, i)))]);
     modal({ titulo: 'Actualización v' + r.version, cuerpo, ancho: 520, botones: [{ texto: 'Entendido', tipo: 'primario', valor: true }] });
   },
 
-  /* ---------- descarga de actualizacion ---------- */
+  // descarga de actualizacion
   async descargarActualizacion(version) {
     const r0 = await API.descargar_actualizacion(); if (r0.error) return avisar(r0.error);
     const barra = h('i'), txt = h('div', { class: 'muted' }, 'Descargando…');

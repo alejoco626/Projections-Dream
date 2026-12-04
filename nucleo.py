@@ -1,21 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-Nucleo de Proyecciones de Vendedores: toda la logica, sin interfaz (ni Tkinter ni web).
-La interfaz es HTML/CSS/JS dentro de una ventana pywebview (ver proyecciones.py y la carpeta web/).
+Logica de Proyecciones de Vendedores (sin interfaz).
+La pantalla es HTML/CSS/JS dentro de una ventana pywebview (ver proyecciones.py y la carpeta web/).
 
-Identidad visual: azul #003D6B y corinto #960018, bordes redondeados y animaciones suaves y rapidas.
+Colores: azul #003D6B y corinto #960018.
 
-Secciones (menu lateral):
-  - Panel principal     : dashboard por vendedor (anillo de meta, recibido, proyectado, falta/supero, semanas)
-  - Ingresar reporte    : formulario (el asesor elegido es el vendedor al que cuenta el monto)
-  - Historial           : tabla completa con buscador universal y filtros
-  - Campañas            : que campaña se pidio mas y cuanto recaudo
-  - Embudos             : embudo por vendedor
-  - Reportes guardados  : fotos de semana/mes con la meta que tenian asignada (con PDF)
-  - Vendedores y metas  : agregar / editar / eliminar vendedores y sus metas (mensual y semanal)
-  - Configuración (⚙)   : conexión con Bitrix24, tipo de gráficas y manejo de los datos
+Secciones del menu: Panel, Ingresar reporte, Historial, Campañas, Embudos, Reportes guardados,
+Vendedores y metas, Configuración.
 
-Los datos se guardan solos en:  <carpeta de usuario>/ProyeccionesVendedores/datos.json
+Los datos se guardan en <carpeta de usuario>/ProyeccionesVendedores/datos.json
 """
 import calendar
 import csv
@@ -65,7 +58,7 @@ TIPOS_ORDEN = ["activa", "perdida", "exitosa"]
 TIPO_LABEL = {"activa": "Activa", "perdida": "Perdida", "exitosa": "Exitosa"}
 LABEL_TIPO = {v: k for k, v in TIPO_LABEL.items()}
 
-# ---- identidad visual -------------------------------------------------------
+# identidad visual
 # Azul 003D6B + corinto 960018. Cada rol tiene su valor claro y su valor oscuro (gris suave, colores tenues).
 # PT/PS = color de cada vendedor (tinte, solido); GT/GS = el gris del equipo.
 def _armar(base, vend, gris):
@@ -159,7 +152,7 @@ VEND_DEFAULT = [{"id": "A", "nombre": "Lesly", "ci": 0}, {"id": "B", "nombre": "
 DEAL_RE = re.compile(r"/deal/details/(\d+)", re.I)
 
 
-# ----------------------------------------------------------------- utilidades
+# utilidades
 def norm(texto):
     """Minusculas y sin tildes, para buscar sin importar acentos."""
     t = unicodedata.normalize("NFD", str(texto))
@@ -318,7 +311,7 @@ def mezclar(c1, c2, t):
     return "#{:02x}{:02x}{:02x}".format(*[int(round(lerp(x, y, t))) for x, y in zip(a, b)])
 
 
-# ---- vendedores (sobre el dict de datos) -----------------------------------
+# vendedores (sobre el dict de datos)
 def vend_ids(datos):
     return [v["id"] for v in datos["vendedores"]]
 
@@ -382,7 +375,7 @@ def resumir(registros, vids):
     return res
 
 
-# ---- metas ---------------------------------------------------------------
+# metas
 def meta_vigente(datos, clave, vid):
     """Meta {'mes':x,'sem':y|None} valida para el periodo (hereda del ultimo periodo anterior que la definio)."""
     metas = datos.get("metas", {})
@@ -820,7 +813,7 @@ def vendedor_por_nombre(datos, nombre):
     return None
 
 
-# ------------------------------------------------------------------ exportar
+# exportar
 # (clave, nombre en el programa, nombre por defecto en el archivo)
 def regresar_a_seguimiento(datos, ids, ahora=None):
     """Saca las proyecciones de sus periodos (dejan de contar en tablas y totales) y las anota en datos['regresos'].
@@ -926,7 +919,7 @@ def escribir_csv(ruta, filas):
         csv.writer(f).writerows([[_sin_formula(v) for v in fila] for fila in filas])
 
 
-# ------------------------------------------------------------ importar desde Excel / CSV
+# importar desde Excel / CSV
 IMP_COLUMNAS = ["Fecha", "Asesor", "Enlace", "Campaña", "Monto", "Estado"]
 IMP_EJEMPLO = [["06/11/2026", "Lesly", "https://dreamtravel.bitrix24.es/crm/deal/details/472763/", "Personalizado boston", 1323.8, "Exitosa"],
                ["06/11/2026", "Susana", "474865", "Madrid", 18810, "Activa"],
@@ -1257,7 +1250,7 @@ class Almacen:
         os.replace(tmp, self.ruta)
 
 
-# =============================================================== PDF (propio)
+# PDF (propio)
 _W_REG = {" ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667, "'": 191, "(": 333, ")": 333,
           "*": 389, "+": 584, ",": 278, "-": 333, ".": 278, "/": 278, ":": 278, ";": 278, "<": 584, "=": 584,
           ">": 584, "?": 556, "@": 1015, "·": 278, "–": 556, "—": 1000, "…": 1000}
@@ -1413,7 +1406,7 @@ class PDF:
             f.write(bytes(out))
 
 
-# ---- diapositivas -----------------------------------------------------------
+# diapositivas
 def _pie(pdf, m):
     pdf.text(48, 518, "Proyecciones de Vendedores  ·  " + m["titulo"], 9, False, MUTED)
     pdf.text(912, 518, str(len(pdf.paginas)), 9, False, MUTED, "r")
@@ -1883,10 +1876,10 @@ def generar_pdf(m, ruta):
     return len(pdf.paginas)
 
 
-# ===================================================== tema y sistema de diseño (Tk)
+# tema y sistema de diseño (Tk)
 
 
-# ------------------------------------------------------------ enlaces de leads
+# enlaces de leads
 def url_de(r):
     """Enlace del lead si es una direccion web; si solo tiene el ID, None."""
     l = (r.get("lead") or "").strip()

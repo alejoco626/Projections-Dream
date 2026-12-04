@@ -96,7 +96,7 @@ class Nube:
         return res
 
 
-# ------------------------------------------------------- acceso sin conexión (solo hash lento, nunca la clave)
+# acceso sin conexión (solo hash lento, nunca la clave)
 def crear_acceso(clave):
     sal = secrets.token_hex(16)
     h = hashlib.pbkdf2_hmac("sha256", clave.encode("utf-8"), bytes.fromhex(sal), VUELTAS_ACCESO).hex()

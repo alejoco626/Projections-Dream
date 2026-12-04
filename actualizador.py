@@ -9,7 +9,7 @@ import urllib.request
 
 import tempfile
 
-# --- Dónde se publican las versiones ---------------------------------------
+# Dónde se publican las versiones
 REPO_GITHUB = "alejoco626/Projections-Dream"
 NOMBRE_INSTALADOR = "Projections_Dream_Setup.exe"
 URL_ULTIMA_VERSION = f"https://api.github.com/repos/{REPO_GITHUB}/releases/latest"

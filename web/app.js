@@ -30,7 +30,7 @@ const app = window.app = {
   async actualizarPagina() { if (this.pag) { const y = $('#vista').scrollTop; await this.pag.actualizar(); $$('.seg', this.pag._marco).forEach((s) => s._mover && s._mover()); $('#vista').scrollTop = y; } this.sello(); },
   sello() { const g = $('#guardado'); g.textContent = 'Guardado a las ' + new Date().toTimeString().slice(0, 5); g.classList.add('ok'); clearTimeout(this._sg); this._sg = setTimeout(() => g.classList.remove('ok'), 1600); },
 
-  /* ---------- barra lateral ---------- */
+  // barra lateral
   menu() { const m = vaciar($('#menu')); const rol = Nube.rol(); const oculto = { hojas: rol !== 'supervisor', ingreso: rol === 'supervisor', ajustes: rol === 'vendedor' };
     NAV.filter(([id]) => !oculto[id]).forEach(([id, t, d]) => m.appendChild(h('button', { class: 'nav', dataset: { id }, onclick: () => this.ir(id) }, icono(d), t))); },
   /* El selector se arma una sola vez; periodo() solo actualiza su texto, el año y los meses marcados

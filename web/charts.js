@@ -1,11 +1,10 @@
-/* Graficas en SVG/HTML. Los colores son variables CSS, asi que cambiar de tema las recolorea sin volver a dibujar.
-   Las animaciones son transiciones CSS (rapidas, ~500 ms) que arrancan un fotograma despues de dibujar. */
+// Graficas en SVG/HTML. Usan variables CSS para que cambien con el tema.
 'use strict';
 
 const sigFrame = (f) => requestAnimationFrame(() => requestAnimationFrame(f));
 const rad = (g) => g * Math.PI / 180;
 
-/* ---- anillos y donas: circulos con stroke-dasharray (animables con CSS) ---- */
+// anillos y donas: circulos con stroke-dasharray (animables con CSS)
 function circulo(cx, cy, r, ancho, color, frac, desdeFrac = 0, opc = {}) {
   const C = 2 * Math.PI * r;
   const c = h('circle', { cx, cy, r, fill: 'none', stroke: color, 'stroke-width': ancho, transform: `rotate(-90 ${cx} ${cy})`,
@@ -49,14 +48,14 @@ function adaptable(dibujar, W0 = 340) {
   return cont;
 }
 
-/* ---- partes de la meta: recibido / proyectado / falta ---- */
+// partes de la meta: recibido / proyectado / falta
 function partesMeta(neto, proy, meta) {
   if (!(meta > 0)) return null;
   const rec = Math.min(neto, meta), pro = Math.max(Math.min(proy, meta - rec), 0);
   return [[rec / meta, V('azul')], [pro / meta, V('azul-claro')], [Math.max(meta - rec - pro, 0) / meta, V('corinto')]];
 }
 
-/* ---- columnas por semana ---- */
+// columnas por semana
 function graficoSemanas(sem, destacada, metaSem, etq) { return adaptable((W) => semanasSvg(W, sem, destacada, metaSem, etq)); }
 function semanasSvg(W, sem, destacada, metaSem, etq) {
   const n = sem.length; if (!n) return h('svg');
@@ -79,7 +78,7 @@ function semanasSvg(W, sem, destacada, metaSem, etq) {
   return svgBase(W, Hh, g);
 }
 
-/* ---- acumulada por semana ---- */
+// acumulada por semana
 function graficoAcumulada(sem, meta, destacada, etq) { return adaptable((W) => acumuladaSvg(W, sem, meta, destacada, etq)); }
 function acumuladaSvg(W, sem, meta, destacada, etq) {
   const n = sem.length; if (!n) return h('svg');
@@ -103,7 +102,7 @@ function acumuladaSvg(W, sem, meta, destacada, etq) {
   return svgBase(W, Hh, g);
 }
 
-/* ---- bloque de ritmo: estimado / real / faltante o de mas ---- */
+// bloque de ritmo: estimado / real / faltante o de mas
 function bloqueRitmo(esp, neto, espMonto, meta, grande) {
   const real = meta > 0 ? neto / meta : 0, pe = esp * 100, pr = real * 100, atras = pr < pe - 1e-9, dif = Math.abs(pr - pe);
   const col = (l, v, c, m) => h('div', null, h('div', { class: 'l' }, l), h('div', { class: 'n', style: { color: c } }, v), h('div', { class: 'm' }, m));
@@ -117,7 +116,7 @@ function bloqueRitmo(esp, neto, espMonto, meta, grande) {
     col(atras ? 'Faltante' : 'De más', Math.round(dif) + '%', atras ? V('corinto') : V('azul-med'), fm0(Math.abs(neto - espMonto)))), barra);
 }
 
-/* ---- tarjeta de vendedor ---- */
+// tarjeta de vendedor
 function statItem(lab, val, marca, color) {
   return h('div', { class: 'stat' }, h('i', { class: 'punto', style: { background: marca } }), h('span', { class: 'l' }, lab), h('div', { class: 'n', style: { color: color || 'inherit' } }, val));
 }
@@ -157,7 +156,7 @@ function tarjetaVendedor(f, semanas, o, i) {
     h('div', { class: 'semanas' }, h('div', { class: 't' }, 'Por semana'), graficoSemanas(semanas, o.destacada, f.meta_sem, o.etq)));
 }
 
-/* ---- embudo ---- */
+// embudo
 function filaEmbudo(lab, cant, monto, col, ancho, centrar, texto, extra) {
   const b = h('div', { class: 'emb-barra' + (centrar ? '' : ' izq'), style: { background: col, color: texto, width: Math.max(ancho, 0) + '%', minWidth: ancho > 0 ? '118px' : '0' } }, ancho > 0 ? `${cant} · ${fm0(monto)}` : '');
   return h('div', { class: 'emb-fila' }, h('div', { class: 'l' }, h('span', null, lab), extra || null), ancho > 0 ? b : h('div', { class: 'muted', style: { marginTop: '4px' } }, '—'));
@@ -189,7 +188,7 @@ function graficoEmbudo(e, porMonto, tipo) {
     filaEmbudo('Perdidas', perd[0], perd[1], 'var(--corinto)', perd[idx] > 0 ? perd[idx] / vmax * 100 : 0, false, '#fff'));
 }
 
-/* ---- campañas ---- */
+// campañas
 const colorDona = (i) => ['var(--corinto)', 'var(--azul)', 'var(--azul-med)', 'var(--azul-claro)', 'var(--corinto-med)', 'var(--muted)'][Math.min(i, 5)];
 function rankingBarras(rank) {
   rank = rank.slice(0, 10);

@@ -1,4 +1,4 @@
-/* Utilidades de interfaz: DOM seguro (nada de innerHTML con datos), formato, avisos, modales, animaciones. */
+// Funciones de interfaz: crear elementos, formato, avisos, ventanas y animaciones.
 'use strict';
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -29,7 +29,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function vaciar(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
 function icono(d, extra) { return h('svg', Object.assign({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, extra || {}), h('path', { d })); }
 
-/* ---- formato ---- */
+// formato
 const fm = (x) => '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fm0 = (x) => '$' + Math.round(Number(x || 0)).toLocaleString('en-US');
 const pct0 = (v, b) => (b && b > 0 ? Math.round(v / b * 100) + '%' : '—');
@@ -51,7 +51,7 @@ function contar(el, hasta, fmt = fm0, ms = 460) {
   el._n = hasta;
 }
 
-/* ---- tema y colores ---- */
+// tema y colores
 const Tema = { paletas: null, nombre: 'claro', P: null };
 function aplicarTema(nombre) {
   Tema.nombre = nombre === 'oscuro' ? 'oscuro' : 'claro';
@@ -68,7 +68,7 @@ function colorVend(ci) {
 }
 const V = (nombre) => `var(--${nombre})`;
 
-/* ---- avisos ---- */
+// avisos
 function toast(msg, opc = {}) {
   const t = h('div', { class: 'toast' + (opc.err ? ' err' : ''), role: 'status' }, msg,
     opc.accion ? h('button', { onclick: () => { opc.accion.fn(); quitar(); } }, opc.accion.texto) : null);
@@ -76,7 +76,7 @@ function toast(msg, opc = {}) {
   $('#toasts').appendChild(t);
   setTimeout(quitar, opc.ms || (opc.err ? 6000 : 3600));
 }
-/* ---- modales ---- */
+// modales
 function modal({ titulo, cuerpo, botones, ancho = 460, cerrarConFondo = true, alMostrar }) {
   return new Promise((res) => {
     const previo = document.activeElement;
@@ -124,7 +124,7 @@ const pedirTexto = (titulo, etiqueta, valor = '') => {
     { texto: 'Cancelar', valor: null }, { texto: 'Aceptar', tipo: 'primario', fn: (c) => c(inp.value) }] });
 };
 
-/* ---- tooltip ---- */
+// tooltip
 let _tt;
 function tip(el, texto) {
   el.addEventListener('mousemove', (e) => {
@@ -135,7 +135,7 @@ function tip(el, texto) {
   el.addEventListener('mouseleave', () => _tt && _tt.classList.remove('v'));
 }
 
-/* ---- controles ---- */
+// controles
 function selectEl(opciones, valor, onchange, attrs = {}) {
   const s = h('select', attrs, opciones.map((o) => { const v = typeof o === 'object' ? o.id : o; const t = typeof o === 'object' ? o.label : o;
     return h('option', { value: v, selected: v === valor }, t); }));
