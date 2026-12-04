@@ -39,6 +39,11 @@ NOVEDADES = {
                     "Sin configurar el servidor, el programa sigue funcionando solo en este equipo, como siempre"],
         "correcciones": ["Tus datos y tu webhook de antes se conservan: solo falta escribir la dirección del servidor para compartir"],
     },
+    "1.2.1": {
+        "cambios": ["Diseño más limpio: se quitan las franjas de color a un lado de las tarjetas y del menú",
+                    "Las listas aparecen con una animación un poco más ágil"],
+        "correcciones": [],
+    },
 }
 
 SECCIONES = (("cambios", "Cambios", "-"), ("correcciones", "Correcciones", "*"))
