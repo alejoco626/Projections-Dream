@@ -140,13 +140,14 @@ const IngresoPag = {
     this.btnGuardar = boton('Agregar', () => this.guardar(), 'primario'); this.btnCancelar = boton('Cancelar edición', () => this.cancelar(), ''); this.btnCancelar.style.display = 'none';
     this.btnLimpiar = boton('Limpiar', () => this.limpiar());
     const btnLeer = boton('Leer de Bitrix24', () => this.leer(true), 'chico'); this.btnLeer = btnLeer;
+    this.btnVerificar = boton('Verificar estado en Bitrix24', () => this.verificar(), 'chico'); this.btnVerificar.style.display = 'none'; this.estadoMsg = h('div', { class: 'auto' });
     this.campos = { fecha: this.fecha, asesor: this.asesor, lead: this.lead, campana: this.campana, monto: this.monto };
     const form = h('div', { class: 'card' }, h('h2', null, 'Nueva proyección'), (this.subForm = h('p', { class: 'ayuda' })),
       h('div', { class: 'form-grid' }, campo('Fecha', this.fecha), campo('Asesor (vendedor)', this.asesor),
         h('div', { class: 'ancho campo' }, h('label', { class: 'et' }, 'Enlace o ID del lead'), h('div', { class: 'hl', style: { flexWrap: 'nowrap' } }, this.lead, btnLeer), this.autoMsg),
         h('div', { class: 'campo' }, h('label', { class: 'et' }, 'Campaña'), this.campana, this.listaCamp, this.avisoCamp),
         h('div', { class: 'campo' }, h('label', { class: 'et' }, 'Monto ($)'), this.monto, this.avisoMonto),
-        h('div', { class: 'ancho campo' }, h('label', { class: 'et' }, 'Estado'), this.tipos)),
+        h('div', { class: 'ancho campo' }, h('label', { class: 'et' }, 'Estado'), h('div', { class: 'hl', style: { flexWrap: 'nowrap' } }, this.tipos, this.btnVerificar), this.estadoMsg)),
       h('div', { class: 'botones-form' }, this.btnGuardar, this.btnCancelar, this.btnLimpiar));
     this.tabla = Tabla({ cols: [{ id: 'fecha', t: 'Fecha', cls: 'c' }, { id: 'vendedor', t: 'Vendedor', render: vendPunto }, { id: 'etq_id', t: 'ID ↗', cls: 'c', render: (f) => celdaEnlace(f.etq_id, f.url) },
       { id: 'campana', t: 'Campaña', cls: 'corto', render: (f) => f.campana || '—' }, { id: 'monto', t: 'Monto', cls: 'd', render: (f) => fm(f.monto) }, { id: 'tipo', t: 'Estado', render: (f) => etqTipo(f.tipo) }],
@@ -199,6 +200,16 @@ const IngresoPag = {
     if (r.duplicado) msg = `Este lead ya está registrado en ${r.duplicado}.`;
     this.autoMsg.className = 'auto' + (r.duplicado ? ' err' : ''); this.autoMsg.textContent = msg; this.borrador();
   },
+  async verificar() {
+    const lead = this.lead.value; if (!lead.trim()) return; const b = this.btnVerificar, txt = b.textContent; b.disabled = true; b.textContent = 'Consultando…';
+    try {
+      const r = await API.leer_bitrix(lead); if (r.error) { this.estadoMsg.className = 'auto err'; this.estadoMsg.textContent = r.error.replace(/\n/g, ' '); return; }
+      const t = { Activa: 'activa', Perdida: 'perdida', Exitosa: 'exitosa' }[r.tipo];
+      if (!t) { this.estadoMsg.className = 'auto'; this.estadoMsg.textContent = `En Bitrix24 está en «${r.embudo} / ${r.etapa}», que no define un estado. No se cambió nada.`; return; }
+      this.ponerTipo(t); this.borrador(); this.estadoMsg.className = 'auto';
+      this.estadoMsg.textContent = `En Bitrix24: ${r.embudo} / ${r.etapa} → ${r.tipo}. Pulsa «Guardar cambios» para aplicarlo.`;
+    } finally { b.disabled = false; b.textContent = txt; }
+  },
   formulario(extra) { return Object.assign({ fecha: this.fecha.value, asesor: this.asesor.value, lead: this.lead.value, campana: this.campana.value, monto: this.monto.value, tipo: { activa: 'Activa', perdida: 'Perdida', exitosa: 'Exitosa' }[this.tipoSel()], editando: this.editando }, extra || {}); },
   async guardar(confirmarNombre = false) {
     const r = await API.guardar_proyeccion(this.formulario({ confirmar_nombre: confirmarNombre }));
@@ -208,13 +219,14 @@ const IngresoPag = {
     toast(fueEdicion ? 'Cambios guardados' : 'Proyección agregada'); await cambio(); this.lead.focus();
   },
   async editar(id) {
+    if (!this._marco) this._marco = this.montar();          // si nunca se abrió «Ingresar reporte», se arma antes de llenarlo
     const r = await API.editar_registro(id); if (r.error) return avisar(r.error);
     await refrescarEstado(); window.dispatchEvent(new Event('vista')); await this.actualizar();
     this.editando = r.reg.id; const g = r.reg; this.fecha.value = g.fecha; this.asesor.value = g.asesor; this.campana.value = g.campana; this.monto.value = g.monto; this.lead.value = g.lead;
-    this.ponerTipo({ Activa: 'activa', Perdida: 'perdida', Exitosa: 'exitosa' }[g.tipo]); this.btnGuardar.textContent = 'Guardar cambios'; this.btnCancelar.style.display = ''; this.autoMsg.textContent = 'Editando una proyección existente'; this.autoMsg.className = 'auto';
+    this.ponerTipo({ Activa: 'activa', Perdida: 'perdida', Exitosa: 'exitosa' }[g.tipo]); this.btnGuardar.textContent = 'Guardar cambios'; this.btnCancelar.style.display = ''; this.btnVerificar.style.display = Nube.rol() === 'vendedor' ? 'none' : ''; this.estadoMsg.textContent = ''; this.autoMsg.textContent = 'Editando una proyección existente'; this.autoMsg.className = 'auto';
     if (window.app.actual !== 'ingreso') window.app.ir('ingreso'); this.lead.focus();
   },
-  cancelar(silencio) { this.editando = null; this.btnGuardar.textContent = 'Agregar'; this.btnCancelar.style.display = 'none'; if (!silencio) { this.autoMsg.textContent = ''; } },
+  cancelar(silencio) { this.editando = null; this.btnGuardar.textContent = 'Agregar'; this.btnCancelar.style.display = 'none'; this.btnVerificar.style.display = 'none'; this.estadoMsg.textContent = ''; if (!silencio) { this.autoMsg.textContent = ''; } },
   limpiar() { this.cancelar(); this.lead.value = ''; this.monto.value = ''; this.auto = {}; this.autoId = null; this.avisos(false); this.autoMsg.textContent = ''; this.borrador(); this.lead.focus(); },
   async eliminar() {
     const ids = this.tabla.sel; if (!ids.length) return;
@@ -245,10 +257,10 @@ const HistorialPag = {
         { id: 'monto', t: 'Monto', cls: 'd', ord: true, render: (f) => fm(f.monto) }, { id: 'tipo', t: 'Tipo', ord: true, render: (f) => etqTipo(f.tipo) }].concat(Nube.activo() ? [{ id: 'obs', t: 'Observación', cls: 'corto', render: (f) => f.obs || '' }] : []) });
     this.estado = h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '12.5px' } });
     this.b = { activa: boton('Marcar Activa', () => this.marcar('activa'), 'chico'), perdida: boton('Marcar Perdida', () => this.marcar('perdida'), 'chico'), exitosa: boton('Marcar Exitosa', () => this.marcar('exitosa'), 'chico'), editar: boton('Editar', () => this.editar(), 'chico'),
-      bitrix: boton('Actualizar estados desde Bitrix24', () => this.desdeBitrix(), 'chico'), regresar: boton('Regresar a Seguimiento', () => this.regresar(), 'chico'), eliminar: boton('Eliminar', () => this.eliminar(), 'chico rojo'), deshacer: boton('Deshacer eliminación', () => deshacer().then(() => cambio()), 'chico') };
+      bitrix: boton('Revisar activas en Bitrix24', () => this.desdeBitrix(), 'chico'), verificar: boton('Verificar estado de la selección', () => this.verificar(), 'chico'), regresar: boton('Regresar a Seguimiento', () => this.regresar(), 'chico'), eliminar: boton('Eliminar', () => this.eliminar(), 'chico rojo'), deshacer: boton('Deshacer eliminación', () => deshacer().then(() => cambio()), 'chico') };
     this.resumen = h('div', { class: 'card tabla-caja', style: { marginTop: '12px' } });
     const rolN = Nube.rol();
-    if (rolN === 'vendedor') ['activa', 'perdida', 'exitosa', 'bitrix'].forEach((k) => (this.b[k].style.display = 'none'));
+    if (rolN === 'vendedor') ['activa', 'perdida', 'exitosa', 'bitrix', 'verificar'].forEach((k) => (this.b[k].style.display = 'none'));
     if (rolN !== 'supervisor') this.b.activa.style.display = 'none';
     if (rolN === 'supervisor') ['editar', 'eliminar', 'deshacer'].forEach((k) => (this.b[k].style.display = 'none'));
     this.alSeleccionar([]);
@@ -258,9 +270,9 @@ const HistorialPag = {
     return h('div', { class: 'pag' }, c.el,
       h('div', { class: 'card', style: { padding: '14px', marginBottom: '12px' } }, h('div', { class: 'hl', style: { flexWrap: 'nowrap' } }, h('div', { style: { flex: 1, minWidth: '180px' } }, this.busca), h('div', { style: { width: '170px' } }, this.selV), h('div', { style: { width: '200px' } }, this.selC), boton('Limpiar filtros', () => this.limpiar())), h('div', { style: { marginTop: '10px' } }, this.chips)),
       h('div', { class: 'card tabla-caja' }, this.tabla.el, this.pieTabla = pie('')),
-      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.activa, this.b.perdida, this.b.exitosa, this.b.bitrix, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
+      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.activa, this.b.perdida, this.b.exitosa, this.b.bitrix, this.b.verificar, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
   },
-  alSeleccionar(s) { if (!this.b) return; const n = s.length; ['activa', 'perdida', 'exitosa', 'regresar', 'eliminar'].forEach((k) => (this.b[k].disabled = !n)); this.b.editar.disabled = n !== 1; },
+  alSeleccionar(s) { if (!this.b) return; const n = s.length; ['activa', 'perdida', 'exitosa', 'verificar', 'regresar', 'eliminar'].forEach((k) => (this.b[k].disabled = !n)); this.b.editar.disabled = n !== 1; },
   async actualizar() {
     const r = await API.historial(this.f.texto, this.f.vendedor, this.f.campana, this.f.tipo, this.ord.col, this.ord.inv); if (r.error) return avisar(r.error);
     this.c.sub.textContent = r.periodo;
@@ -284,13 +296,25 @@ const HistorialPag = {
     if (Nube.rol() === 'supervisor') { obs = await pedirTexto('Observación (opcional)', 'Nota para la vendedora, por ejemplo «Pago confirmado»'); if (obs === null || obs === undefined) return; }
     const r = await API.marcar(ids, t, obs); if (r.error) return avisar(r.error); await cambio(); toast(`Marcadas como ${{ activa: 'activas', perdida: 'perdidas', exitosa: 'exitosas' }[t]}: ${ids.length}`);
   },
+  async verificar() {
+    const ids = this.tabla.sel; if (!ids.length || this._verificando) return; this._verificando = true; const b = this.b.verificar, txt = b.textContent; b.disabled = true; b.textContent = 'Consultando…';
+    try {
+      const r = await API.verificar_estado_bitrix(ids); if (r.error) return avisar(r.error);
+      const lineas = r.items.map((x) => x.error ? `#${x.lead || '?'}: no se pudo consultar (${x.error})` : `#${x.lead}: ahora ${x.actual} · Bitrix24 ${x.embudo} / ${x.etapa}${x.tipo ? ' → ' + x.bitrix : ' (sin estado definido)'}`);
+      const dif = r.items.filter((x) => x.tipo && x.bitrix !== x.actual);
+      if (!dif.length) return avisar(lineas.join('\n') + '\n\nNo hay nada que cambiar.', 'Verificación');
+      if (!(await confirmar(lineas.join('\n') + `\n\n¿Cambiar el estado de ${dif.length} proyección(es) a lo que dice Bitrix24?`, { titulo: 'Verificación', si: 'Cambiar' }))) return;
+      for (const t of ['activa', 'perdida', 'exitosa']) { const g = dif.filter((x) => x.tipo === t).map((x) => x.id); if (g.length) { const m = await API.marcar(g, t, null); if (m.error) return avisar(m.error); } }
+      await cambio(); toast(`Estado actualizado en ${dif.length} proyección(es)`);
+    } finally { b.textContent = txt; this._verificando = false; this.alSeleccionar(this.tabla.sel); }
+  },
   async desdeBitrix() {
     if (this._revisando) return; this._revisando = true; const b = this.b.bitrix, txt = b.textContent; b.disabled = true; b.textContent = 'Revisando en Bitrix24…';
     try {
       const r = await API.actualizar_estados_bitrix(); if (r.error) return avisar(r.error);
       await cambio();
-      const c = r.cambios || {}; const partes = [['activa', 'activas'], ['perdida', 'perdidas'], ['exitosa', 'exitosas']].filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`);
-      toast(r.n ? `Estados actualizados: ${partes.join(', ')}` : `Todo al día (${r.revisadas} revisadas)`);
+      const c = r.cambios || {}; const partes = [['perdida', 'perdidas'], ['exitosa', 'exitosas']].filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`);
+      toast(r.n ? `Estados actualizados: ${partes.join(', ')}` : `Sin cambios (${r.revisadas} activas revisadas)`);
       if (r.sin_dato) toast(`${r.sin_dato} sin embudo reconocido: se dejaron como estaban`);
     } finally { b.disabled = false; b.textContent = txt; this._revisando = false; }
   },

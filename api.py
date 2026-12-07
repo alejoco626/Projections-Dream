@@ -12,7 +12,7 @@ import servicio
 
 # Metodos del Servicio que la pagina puede llamar (lista cerrada: nada mas queda expuesto).
 PUBLICOS = (
-    "estado", "fijar_vista", "fijar_tema", "panel", "campanas", "embudos", "historial", "marcar", "actualizar_estados_bitrix", "eliminar",
+    "estado", "fijar_vista", "fijar_tema", "panel", "campanas", "embudos", "historial", "marcar", "actualizar_estados_bitrix", "verificar_estado_bitrix", "estados_aviso", "eliminar",
     "deshacer", "regresar", "regresos", "restaurar_regresos", "ingreso", "leer_bitrix", "guardar_proyeccion",
     "editar_registro", "guardar_borrador", "vendedores_metas", "guardar_vendedor", "datos_vendedor",
     "eliminar_vendedor", "guardar_reporte", "reportes", "reporte_guardado", "eliminar_reporte", "descargar_pdf",
@@ -26,7 +26,7 @@ PUBLICOS = (
 )
 
 # Llamadas lentas (red): no toman el candado general para no congelar al resto de la ventana.
-SIN_CANDADO = {"leer_bitrix", "actualizar_estados_bitrix", "probar_conexion", "buscar_actualizacion", "descargar_actualizacion", "progreso_actualizacion",
+SIN_CANDADO = {"leer_bitrix", "actualizar_estados_bitrix", "verificar_estado_bitrix", "probar_conexion", "buscar_actualizacion", "descargar_actualizacion", "progreso_actualizacion",
                "instalar_actualizacion", "nube_guardar_url", "nube_entrar", "nube_cambiar_clave", "nube_salir",
                "nube_sincronizar", "nube_sync_estado", "nube_usuarios", "nube_crear_usuario", "nube_estado_usuario",
                "nube_reset_clave", "nube_hojas", "nube_crear_libro", "nube_crear_hoja", "nube_baja_hoja", "nube_borrar_usuario"}

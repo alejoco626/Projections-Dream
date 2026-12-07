@@ -77,6 +77,8 @@ async function arrancar() {
   window.addEventListener('estado', () => { app.periodo(); });
   $('#btnTema').onclick = async () => { const nuevo = Tema.nombre === 'oscuro' ? 'claro' : 'oscuro'; aplicarTema(nuevo); await API.fijar_tema(nuevo); S.estado.tema = nuevo; app.actualizarPagina(); };
   Sync.iniciar();
+  setInterval(async () => { const r = await API.estados_aviso(); const a = r && r.aviso; if (!a) return; await cambio(); const c = a.cambios || {};
+    toast(`Revisión de Bitrix24: ${[c.exitosa && `${c.exitosa} exitosa(s)`, c.perdida && `${c.perdida} perdida(s)`].filter(Boolean).join(' y ')}`); }, 30000);
   await app.ir('panel', { animar: false });
   if (S.estado.aviso) avisar(S.estado.aviso, 'Aviso');
   setTimeout(async () => { const n = await API.novedades_pendientes(); if (n && n.notas) Dialogos.novedades(n); }, 500);

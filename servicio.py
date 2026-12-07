@@ -69,6 +69,8 @@ class Servicio(Compartido):
         self._prog_act = {"pct": 0, "fin": False, "error": None, "ruta": None}
         self._pdfs = set()
         self._lock = threading.RLock()
+        self._estados_intento = None
+        self._estados_aviso = None
         self._cmp_init()
 
     # estado
@@ -320,8 +322,9 @@ class Servicio(Compartido):
         return {"ok": True, "n": k}
 
     def actualizar_estados_bitrix(self):
-        """Revisa en Bitrix24 el embudo y la etapa de cada proyeccion de la vista y ajusta su estado.
-        Solo cambia las que Bitrix24 clasifica; las que estan en otro embudo se dejan como estan."""
+        """Consulta en Bitrix24 solo las proyecciones ACTIVAS (de todos los periodos) y las pasa a Perdida o Exitosa
+        cuando su embudo y etapa lo indican. Las que ya están en Exitosa o Perdida no se consultan ni se tocan:
+        solo el supervisor las cambia, a mano o con «Verificar estado» al editar."""
         v = self._veto("marcar")
         if v:
             return v
@@ -333,10 +336,11 @@ class Servicio(Compartido):
         except ValueError as e:
             return _err(str(e), "webhook")
         porid = {}
-        for r in list(self.registros_vista()):
-            did = n.extraer_id(r.get("lead", ""))
-            if did:
-                porid.setdefault(did, []).append(r["id"])
+        for lista in list(self.datos["periodos"].values()):
+            for r in list(lista):
+                did = n.extraer_id(r.get("lead", ""))
+                if did and r["tipo"] == "activa":
+                    porid.setdefault(did, []).append(r["id"])
         if not porid:
             return {"ok": True, "n": 0, "revisadas": 0, "sin_dato": 0, "cambios": {}}
         cache, deals = {}, {}
@@ -351,19 +355,78 @@ class Servicio(Compartido):
             nuevos = {did: n.estado_de_negociacion(base, d, None, cache)["tipo"] for did, d in deals.items()}
         except Exception as e:
             return _err("No se pudo revisar en Bitrix24: " + str(e).replace("\n", " "))
-        cambios = {"activa": 0, "perdida": 0, "exitosa": 0}
+        cambios = {"perdida": 0, "exitosa": 0}
         with self._lock:
             por_rid = {rid: nuevos.get(did) for did, rids in porid.items() for rid in rids}
             for lista in self.datos["periodos"].values():
                 for r in lista:
                     t = por_rid.get(r["id"])
-                    if t and t != r["tipo"]:
+                    if t in cambios and r["tipo"] == "activa":      # nunca se toca lo que ya no está activo
                         r["tipo"] = t
                         cambios[t] += 1
             self.guardar_todo()
         sin_dato = sum(len(rids) for did, rids in porid.items() if not nuevos.get(did))
         return {"ok": True, "n": sum(cambios.values()), "revisadas": sum(len(r) for r in porid.values()),
                 "sin_dato": sin_dato, "cambios": cambios}
+
+    def verificar_estado_bitrix(self, ids):
+        """Consulta en Bitrix24 las proyecciones elegidas (estén en el estado que estén) y dice qué estado les toca.
+        No cambia nada: la pantalla muestra la comparación y el supervisor decide."""
+        v = self._veto("marcar")
+        if v:
+            return v
+        cfg = self.datos["config"]
+        if not cfg.get("bitrix_webhook"):
+            return _err("Configura el webhook en Configuración → Conexión con Bitrix24.", "sin_webhook")
+        ids = set(ids or [])
+        elegidas = [r for lista in self.datos["periodos"].values() for r in lista if r["id"] in ids]
+        if not elegidas:
+            return _err("Elige al menos una proyección.")
+        if len(elegidas) > 50:
+            return _err("Elige 50 proyecciones o menos para verificar a la vez.")
+        cache, items = {}, []
+        for r in elegidas:
+            did = n.extraer_id(r.get("lead", ""))
+            try:
+                if not did:
+                    raise ValueError("sin enlace")
+                _, deal = n.bitrix_negociacion(cfg, did)
+                est = n.estado_de_negociacion(n.bitrix_base(cfg["bitrix_webhook"]), deal, None, cache)
+            except Exception as e:
+                items.append({"id": r["id"], "lead": did or "", "campana": r.get("campana", ""), "actual": TIPO_LABEL[r["tipo"]],
+                              "bitrix": "", "tipo": None, "embudo": "", "etapa": "", "error": str(e).replace("\n", " ")})
+                continue
+            items.append({"id": r["id"], "lead": did, "campana": r.get("campana", ""), "actual": TIPO_LABEL[r["tipo"]],
+                          "bitrix": TIPO_LABEL.get(est["tipo"], ""), "tipo": est["tipo"], "embudo": est["embudo"], "etapa": est["etapa"]})
+        return {"ok": True, "items": items,
+                "n_distintas": sum(1 for x in items if x["tipo"] and x["bitrix"] != x["actual"])}
+
+    def revision_programada(self, ahora=None):
+        """La llama un hilo cada minuto: si ya pasó una hora de revisión (3 por jornada) y no se hizo, la hace.
+        Solo corre en el equipo local o en el del supervisor. Si falla (sin internet), reintenta a los 10 minutos."""
+        ahora = ahora or datetime.now()
+        if self.modo_compartido and self.rol != "supervisor":
+            return False
+        cfg = self.datos["config"]
+        if not cfg.get("bitrix_webhook") or not n.revision_vencida(cfg.get("estados_ultima", ""), ahora):
+            return False
+        if self._estados_intento and (ahora - self._estados_intento).total_seconds() < 600:
+            return False
+        self._estados_intento = ahora
+        r = self.actualizar_estados_bitrix()
+        if r.get("error"):
+            return False
+        with self._lock:
+            cfg["estados_ultima"] = ahora.isoformat(timespec="seconds")
+            self.guardar_todo()
+        if r["n"]:
+            self._estados_aviso = r
+        return True
+
+    def estados_aviso(self):
+        """Lo que cambió la última revisión automática (una sola vez), para que la pantalla lo muestre."""
+        r, self._estados_aviso = self._estados_aviso, None
+        return {"ok": True, "aviso": r}
 
     def eliminar(self, ids):
         v = self._veto("eliminar")

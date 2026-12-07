@@ -756,10 +756,13 @@ def leer_promocion(base, deal, abrir=None):
 
 # Estado automatico segun el embudo y la etapa de la negociacion en Bitrix24.
 # Los nombres se comparan sin tildes ni mayusculas y basta que el nombre contenga el texto.
-EMBUDO_PERDIDO = "cierre perdido"
+EMBUDOS_PERDIDO = ("cierres perdidos", "cierre perdido")      # el embudo se llama «CIERRES PERDIDOS»
 EMBUDO_EMISIONES = "emision"
 EMBUDO_VENTAS = "ventas"
+ETAPA_VENTA_PERDIDA = "cierre perdido"                        # etapa del embudo de Ventas
 ETAPAS_VENTA_EXITOSA = ["confirmado pendiente de pago", "realizo pago"]
+# Horas (en punto) en que se revisan solas las proyecciones activas: 3 veces por jornada.
+HORAS_REVISION = {0: (9, 13, 17), 1: (9, 13, 17), 2: (9, 13, 17), 3: (9, 13, 17), 4: (9, 13, 17), 5: (9, 13, 17), 6: (14, 16, 17)}
 
 
 def _plano(texto):
@@ -767,16 +770,37 @@ def _plano(texto):
     return " ".join(re.sub(r"[^\w\s]", " ", norm(texto or "")).split())
 
 
+def _contiene(texto, opciones):
+    t = _plano(texto)
+    if isinstance(opciones, str):
+        opciones = (opciones,)
+    return any(_plano(o) in t for o in opciones)
+
+
 def clasificar_estado(embudo, etapa):
     """'perdida', 'exitosa' o 'activa' segun el embudo y la etapa; None si el embudo no es de los tres."""
-    emb, et = _plano(embudo), _plano(etapa)
-    if _plano(EMBUDO_PERDIDO) in emb:
+    if _contiene(embudo, EMBUDOS_PERDIDO):
         return "perdida"
-    if _plano(EMBUDO_EMISIONES) in emb:
+    if _contiene(embudo, EMBUDO_EMISIONES):
         return "exitosa"
-    if _plano(EMBUDO_VENTAS) in emb:
-        return "exitosa" if any(_plano(e) in et for e in ETAPAS_VENTA_EXITOSA) else "activa"
+    if _contiene(embudo, EMBUDO_VENTAS):
+        if _contiene(etapa, ETAPAS_VENTA_EXITOSA):
+            return "exitosa"
+        return "perdida" if _contiene(etapa, ETAPA_VENTA_PERDIDA) else "activa"
     return None
+
+
+def revision_vencida(ultima, ahora):
+    """True si ya pasó una hora de revisión de hoy que no se ha hecho (ultima: texto ISO de la última revisión o '')."""
+    try:
+        ult = datetime.fromisoformat(ultima) if ultima else None
+    except ValueError:
+        ult = None
+    for h in HORAS_REVISION.get(ahora.weekday(), ()):
+        hora = ahora.replace(hour=h, minute=0, second=0, microsecond=0)
+        if hora <= ahora and (ult is None or ult < hora):
+            return True
+    return False
 
 
 def bitrix_embudos(base, abrir=None):
@@ -814,13 +838,14 @@ def revisar_embudos(base, abrir=None):
     embudos = bitrix_embudos(base, abrir)
     if not embudos:
         return ["No se pudieron leer los embudos de Bitrix24."]
-    def buscar(texto):
-        return next((k for k, nom in embudos.items() if _plano(texto) in _plano(nom)), None)
+
+    def buscar(opciones):
+        return next((k for k, nom in embudos.items() if _contiene(nom, opciones)), None)
     lineas = []
-    for texto, estado in ((EMBUDO_PERDIDO, "Perdida"), (EMBUDO_EMISIONES, "Exitosa")):
-        k = buscar(texto)
+    for opciones, estado in ((EMBUDOS_PERDIDO, "Perdida"), (EMBUDO_EMISIONES, "Exitosa")):
+        k = buscar(opciones)
         if k is None:
-            lineas.append("✘ No se encontró un embudo que contenga «{}»".format(texto))
+            lineas.append("✘ No se encontró un embudo que contenga «{}»".format(opciones if isinstance(opciones, str) else opciones[0]))
         else:
             lineas.append("✔ Embudo «{}» → {}".format(embudos[k], estado))
     k = buscar(EMBUDO_VENTAS)
@@ -829,7 +854,7 @@ def revisar_embudos(base, abrir=None):
     etapas = list(bitrix_etapas(base, k, abrir).values())
     lineas.append("✔ Embudo «{}» → Activa (en cualquier otra etapa)".format(embudos[k]))
     for e in ETAPAS_VENTA_EXITOSA:
-        hallada = next((x for x in etapas if _plano(e) in _plano(x)), None)
+        hallada = next((x for x in etapas if _contiene(x, e)), None)
         lineas.append("✔ Etapa «{}» → Exitosa".format(hallada) if hallada else "✘ No se encontró la etapa «{}» en «{}»".format(e, embudos[k]))
     return lineas
 

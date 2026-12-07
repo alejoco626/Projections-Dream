@@ -147,7 +147,7 @@ class PruebaLecturaBitrix(Base):
         self.assertEqual(self.s.guardar_conexion("http://malo", "")["campo"], "webhook")
 
 
-EMBUDOS = {"categories": [{"id": 0, "name": "VENTAS"}, {"id": 3, "name": "EMISIONES"}, {"id": 5, "name": "CIERRE PERDIDO"},
+EMBUDOS = {"categories": [{"id": 0, "name": "VENTAS"}, {"id": 3, "name": "EMISIONES"}, {"id": 5, "name": "CIERRES PERDIDOS"},
                           {"id": 7, "name": "RESERVAS"}]}
 ETAPAS = {"DEAL_STAGE": [{"STATUS_ID": "NEW", "NAME": "Llamada & Confirmación"}, {"STATUS_ID": "PREPAYMENT_INVOICE", "NAME": "Confirmado Pendiente de Pago"},
                          {"STATUS_ID": "UC_PAGO", "NAME": "Realizó Pago"}],
@@ -165,6 +165,9 @@ def _bitrix_estados(req, timeout=0):
         res = EMBUDOS
     elif metodo == "crm.status.list":
         res = ETAPAS.get(p.get("filter[ENTITY_ID]"), [])
+    elif metodo == "crm.deal.get":
+        cat, etapa = NEGOCIACIONES.get(p.get("id"), (None, None))
+        res = {"ID": p.get("id"), "CATEGORY_ID": cat, "STAGE_ID": etapa, "OPPORTUNITY": "100"} if cat is not None else {}
     elif metodo == "crm.deal.list":
         ids = [v for k, v in p.items() if k.startswith("filter[@ID]")]
         res = [{"ID": i, "CATEGORY_ID": NEGOCIACIONES[i][0], "STAGE_ID": NEGOCIACIONES[i][1]} for i in ids if i in NEGOCIACIONES]
@@ -185,7 +188,9 @@ class PruebaEstadoDesdeBitrix(Base):
 
     def test_clasificacion_por_embudo_y_etapa(self):
         c = n.clasificar_estado
-        self.assertEqual(c("CIERRE PERDIDO", "Cierre perdido"), "perdida")
+        self.assertEqual(c("CIERRES PERDIDOS", "Cierre perdido"), "perdida")
+        self.assertEqual(c("VENTAS", "Cierre perdido"), "perdida")
+        self.assertIsNone(c("PRE-VIAJE", "Cotizando"))
         self.assertEqual(c("EMISIONES", "Revisión de Itinerario"), "exitosa")
         self.assertEqual(c("VENTAS", "Confirmado Pendiente de Pago"), "exitosa")
         self.assertEqual(c("VENTAS", "Realizó Pago"), "exitosa")
@@ -201,7 +206,8 @@ class PruebaEstadoDesdeBitrix(Base):
         self.assertEqual(tipos, {"1": "activa", "2": "exitosa", "3": "exitosa", "4": "exitosa", "5": "exitosa",
                                  "6": "perdida", "7": "activa"})            # la 7 es de otro embudo: se queda como estaba
         self.assertEqual((r["revisadas"], r["sin_dato"], r["n"]), (7, 1, 5))
-        self.assertEqual(self.s.actualizar_estados_bitrix()["n"], 0)         # segunda vez: nada que cambiar
+        r2 = self.s.actualizar_estados_bitrix()                              # segunda vez: solo consulta las 2 activas
+        self.assertEqual((r2["revisadas"], r2["n"]), (2, 0))
 
     def test_revision_de_embudos_en_probar_conexion(self):
         lineas = n.revisar_embudos("https://x.bitrix24.es/rest/1/abc/")
@@ -212,6 +218,56 @@ class PruebaEstadoDesdeBitrix(Base):
             self.assertTrue(n.revisar_embudos("https://x.bitrix24.es/rest/1/abc/")[-1].startswith("✘"))
         finally:
             ETAPAS["DEAL_STAGE"].append({"STATUS_ID": "UC_PAGO", "NAME": "Realizó Pago"})
+
+    def test_lo_exitoso_y_lo_perdido_no_se_vuelve_a_consultar(self):
+        for i in (1, 2, 6):
+            self.s.guardar_proyeccion(self.form(lead=str(i), campana="Cuba{}".format(i)))
+        self.s.actualizar_estados_bitrix()                      # 1 activa, 2 exitosa, 6 perdida
+        NEGOCIACIONES["2"], NEGOCIACIONES["6"] = ("0", "NEW"), ("0", "NEW")     # en Bitrix24 vuelven a una etapa de ventas
+        NEGOCIACIONES["1"] = ("5", "C5:NEW")                    # y la activa se pierde
+        try:
+            r = self.s.actualizar_estados_bitrix()
+        finally:
+            NEGOCIACIONES.update({"1": ("0", "NEW"), "2": ("0", "PREPAYMENT_INVOICE"), "6": ("5", "C5:NEW")})
+        tipos = {n.extraer_id(x["lead"]): x["tipo"] for x in self.s.registros}
+        self.assertEqual(tipos, {"1": "perdida", "2": "exitosa", "6": "perdida"})
+        self.assertEqual((r["revisadas"], r["n"]), (1, 1))         # solo consultó la que seguía activa
+
+    def test_revision_automatica_tres_veces_por_dia(self):
+        from datetime import datetime
+        lun = lambda h, m=0: datetime(2026, 12, 7, h, m)            # lunes
+        self.assertFalse(n.revision_vencida("", lun(8, 59)))
+        self.assertTrue(n.revision_vencida("", lun(9, 0)))
+        self.assertFalse(n.revision_vencida(lun(9, 1).isoformat(), lun(12, 59)))
+        self.assertTrue(n.revision_vencida(lun(9, 1).isoformat(), lun(13, 0)))
+        self.assertTrue(n.revision_vencida(datetime(2026, 12, 6, 17, 5).isoformat(), lun(9, 30)))   # abrió tarde: se pone al día
+        self.assertFalse(n.revision_vencida(lun(17, 0).isoformat(), lun(23, 0)))
+        self.s.fijar_vista(meses=[10], anio=2026)
+        for i in (1, 2):
+            self.s.guardar_proyeccion(self.form(lead=str(i), campana="Cuba{}".format(i)))
+        self.assertTrue(self.s.revision_programada(lun(9, 5)))
+        self.assertEqual({n.extraer_id(x["lead"]): x["tipo"] for x in self.s.registros}, {"1": "activa", "2": "exitosa"})
+        self.assertEqual(self.s.estados_aviso()["aviso"]["n"], 1)
+        self.assertIsNone(self.s.estados_aviso()["aviso"])         # el aviso se entrega una sola vez
+        self.assertFalse(self.s.revision_programada(lun(9, 50)))   # ya se hizo la de las 9
+        self.assertTrue(self.s.revision_programada(lun(13, 5)))
+
+    def test_verificar_estado_de_las_elegidas(self):
+        for i in (1, 2, 6):
+            self.s.guardar_proyeccion(self.form(lead=str(i), campana="Cuba{}".format(i)))
+        self.s.actualizar_estados_bitrix()                      # 1 activa, 2 exitosa, 6 perdida
+        NEGOCIACIONES["2"] = ("0", "NEW")                       # la exitosa volvió a una etapa de ventas
+        try:
+            ids = [r["id"] for r in self.s.registros]
+            r = self.s.verificar_estado_bitrix(ids)
+        finally:
+            NEGOCIACIONES["2"] = ("0", "PREPAYMENT_INVOICE")
+        por = {x["lead"]: x for x in r["items"]}
+        self.assertEqual((por["1"]["actual"], por["1"]["bitrix"]), ("Activa", "Activa"))
+        self.assertEqual((por["2"]["actual"], por["2"]["bitrix"]), ("Exitosa", "Activa"))
+        self.assertEqual(por["6"]["bitrix"], "Perdida")
+        self.assertEqual(r["n_distintas"], 1)
+        self.assertEqual({x["tipo"] for x in self.s.registros}, {"activa", "exitosa", "perdida"})   # verificar no cambia nada
 
     def test_sin_webhook(self):
         s2 = servicio.Servicio(os.path.join(tempfile.mkdtemp(), "d.json"), Dialogos())

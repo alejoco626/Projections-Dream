@@ -118,6 +118,18 @@ def main():
                                     background_color="#F4F6F9", maximized=True, text_select=False)
     dialogos.ventana = ventana
     ventana.events.closing += lambda: svc.cerrar()
+
+    def revisar_estados():
+        import time
+        time.sleep(20)
+        while True:
+            try:
+                svc.revision_programada()
+            except Exception:
+                traceback.print_exc()
+            time.sleep(60)
+    import threading
+    threading.Thread(target=revisar_estados, daemon=True, name="estados-bitrix").start()
     ventana.events.loaded += lambda: asegurar_puente(ventana, api)
     prueba = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--autoprueba=")), None)
     gui = "edgechromium" if os.name == "nt" else None
