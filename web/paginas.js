@@ -257,10 +257,10 @@ const HistorialPag = {
         { id: 'monto', t: 'Monto', cls: 'd', ord: true, render: (f) => fm(f.monto) }, { id: 'tipo', t: 'Tipo', ord: true, render: (f) => etqTipo(f.tipo) }].concat(Nube.activo() ? [{ id: 'obs', t: 'Observación', cls: 'corto', render: (f) => f.obs || '' }] : []) });
     this.estado = h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '12.5px' } });
     this.b = { activa: boton('Marcar Activa', () => this.marcar('activa'), 'chico'), perdida: boton('Marcar Perdida', () => this.marcar('perdida'), 'chico'), exitosa: boton('Marcar Exitosa', () => this.marcar('exitosa'), 'chico'), editar: boton('Editar', () => this.editar(), 'chico'),
-      bitrix: boton('Revisar activas en Bitrix24', () => this.desdeBitrix(), 'chico'), verificar: boton('Verificar estado de la selección', () => this.verificar(), 'chico'), regresar: boton('Regresar a Seguimiento', () => this.regresar(), 'chico'), eliminar: boton('Eliminar', () => this.eliminar(), 'chico rojo'), deshacer: boton('Deshacer eliminación', () => deshacer().then(() => cambio()), 'chico') };
+      bitrix: boton('Actualizar estados', () => this.actualizar_estados(), 'chico'), regresar: boton('Regresar a Seguimiento', () => this.regresar(), 'chico'), eliminar: boton('Eliminar', () => this.eliminar(), 'chico rojo'), deshacer: boton('Deshacer eliminación', () => deshacer().then(() => cambio()), 'chico') };
     this.resumen = h('div', { class: 'card tabla-caja', style: { marginTop: '12px' } });
     const rolN = Nube.rol();
-    if (rolN === 'vendedor') ['activa', 'perdida', 'exitosa', 'bitrix', 'verificar'].forEach((k) => (this.b[k].style.display = 'none'));
+    if (rolN === 'vendedor') ['activa', 'perdida', 'exitosa', 'bitrix'].forEach((k) => (this.b[k].style.display = 'none'));
     if (rolN !== 'supervisor') this.b.activa.style.display = 'none';
     if (rolN === 'supervisor') ['editar', 'eliminar', 'deshacer'].forEach((k) => (this.b[k].style.display = 'none'));
     this.alSeleccionar([]);
@@ -270,9 +270,9 @@ const HistorialPag = {
     return h('div', { class: 'pag' }, c.el,
       h('div', { class: 'card', style: { padding: '14px', marginBottom: '12px' } }, h('div', { class: 'hl', style: { flexWrap: 'nowrap' } }, h('div', { style: { flex: 1, minWidth: '180px' } }, this.busca), h('div', { style: { width: '170px' } }, this.selV), h('div', { style: { width: '200px' } }, this.selC), boton('Limpiar filtros', () => this.limpiar())), h('div', { style: { marginTop: '10px' } }, this.chips)),
       h('div', { class: 'card tabla-caja' }, this.tabla.el, this.pieTabla = pie('')),
-      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.activa, this.b.perdida, this.b.exitosa, this.b.bitrix, this.b.verificar, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
+      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.activa, this.b.perdida, this.b.exitosa, this.b.bitrix, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
   },
-  alSeleccionar(s) { if (!this.b) return; const n = s.length; ['activa', 'perdida', 'exitosa', 'verificar', 'regresar', 'eliminar'].forEach((k) => (this.b[k].disabled = !n)); this.b.editar.disabled = n !== 1; },
+  alSeleccionar(s) { if (!this.b) return; const n = s.length; ['activa', 'perdida', 'exitosa', 'regresar', 'eliminar'].forEach((k) => (this.b[k].disabled = !n)); this.b.editar.disabled = n !== 1; },
   async actualizar() {
     const r = await API.historial(this.f.texto, this.f.vendedor, this.f.campana, this.f.tipo, this.ord.col, this.ord.inv); if (r.error) return avisar(r.error);
     this.c.sub.textContent = r.periodo;
@@ -296,27 +296,31 @@ const HistorialPag = {
     if (Nube.rol() === 'supervisor') { obs = await pedirTexto('Observación (opcional)', 'Nota para la vendedora, por ejemplo «Pago confirmado»'); if (obs === null || obs === undefined) return; }
     const r = await API.marcar(ids, t, obs); if (r.error) return avisar(r.error); await cambio(); toast(`Marcadas como ${{ activa: 'activas', perdida: 'perdidas', exitosa: 'exitosas' }[t]}: ${ids.length}`);
   },
-  async verificar() {
-    const ids = this.tabla.sel; if (!ids.length || this._verificando) return; this._verificando = true; const b = this.b.verificar, txt = b.textContent; b.disabled = true; b.textContent = 'Consultando…';
-    try {
-      const r = await API.verificar_estado_bitrix(ids); if (r.error) return avisar(r.error);
-      const lineas = r.items.map((x) => x.error ? `#${x.lead || '?'}: no se pudo consultar (${x.error})` : `#${x.lead}: ahora ${x.actual} · Bitrix24 ${x.embudo} / ${x.etapa}${x.tipo ? ' → ' + x.bitrix : ' (sin estado definido)'}`);
-      const dif = r.items.filter((x) => x.tipo && x.bitrix !== x.actual);
-      if (!dif.length) return avisar(lineas.join('\n') + '\n\nNo hay nada que cambiar.', 'Verificación');
-      if (!(await confirmar(lineas.join('\n') + `\n\n¿Cambiar el estado de ${dif.length} proyección(es) a lo que dice Bitrix24?`, { titulo: 'Verificación', si: 'Cambiar' }))) return;
-      for (const t of ['activa', 'perdida', 'exitosa']) { const g = dif.filter((x) => x.tipo === t).map((x) => x.id); if (g.length) { const m = await API.marcar(g, t, null); if (m.error) return avisar(m.error); } }
-      await cambio(); toast(`Estado actualizado en ${dif.length} proyección(es)`);
-    } finally { b.textContent = txt; this._verificando = false; this.alSeleccionar(this.tabla.sel); }
+  async actualizar_estados() {
+    if (this._revisando) return;
+    const modo = await modal({ titulo: 'Actualizar estados desde Bitrix24', ancho: 520, cuerpo: [
+      h('p', null, h('b', null, 'Solo activas: '), 'consulta las activas y pasa a Perdida o Exitosa las que ya cambiaron en Bitrix24. Es lo mismo que hace la revisión automática.'),
+      h('p', null, h('b', null, 'Todas: '), 'consulta también las exitosas y perdidas y te muestra las que no coinciden con Bitrix24. No cambia nada hasta que confirmes.')],
+      botones: [{ texto: 'Cancelar', valor: false }, { texto: 'Todas', valor: 'todas' }, { texto: 'Solo activas', tipo: 'primario', valor: 'activas' }] });
+    if (!modo) return;
+    this._revisando = true; const b = this.b.bitrix, txt = b.textContent; b.disabled = true; b.textContent = 'Consultando Bitrix24…';
+    try { await (modo === 'todas' ? this.verTodas() : this.soloActivas()); } finally { b.disabled = false; b.textContent = txt; this._revisando = false; }
   },
-  async desdeBitrix() {
-    if (this._revisando) return; this._revisando = true; const b = this.b.bitrix, txt = b.textContent; b.disabled = true; b.textContent = 'Revisando en Bitrix24…';
-    try {
-      const r = await API.actualizar_estados_bitrix(); if (r.error) return avisar(r.error);
-      await cambio();
-      const c = r.cambios || {}; const partes = [['perdida', 'perdidas'], ['exitosa', 'exitosas']].filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`);
-      toast(r.n ? `Estados actualizados: ${partes.join(', ')}` : `Sin cambios (${r.revisadas} activas revisadas)`);
-      if (r.sin_dato) toast(`${r.sin_dato} sin embudo reconocido: se dejaron como estaban`);
-    } finally { b.disabled = false; b.textContent = txt; this._revisando = false; }
+  async soloActivas() {
+    const r = await API.actualizar_estados_bitrix(); if (r.error) return avisar(r.error);
+    await cambio();
+    const c = r.cambios || {}; const partes = [['perdida', 'perdidas'], ['exitosa', 'exitosas']].filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`);
+    toast(r.n ? `Estados actualizados: ${partes.join(', ')}` : `Sin cambios (${r.revisadas} activas revisadas)`);
+    if (r.sin_dato) toast(`${r.sin_dato} sin embudo reconocido: se dejaron como estaban`);
+  },
+  async verTodas() {
+    const r = await API.verificar_estado_bitrix(null); if (r.error) return avisar(r.error);
+    const dif = r.items.filter((x) => x.tipo && x.bitrix !== x.actual), fallo = r.items.filter((x) => x.error).length;
+    if (!dif.length) return avisar(`Revisadas ${r.items.length} proyecciones: todas coinciden con Bitrix24.` + (fallo ? `\n${fallo} no se pudieron consultar.` : ''), 'Verificación');
+    const lineas = dif.map((x) => `#${x.lead}: ahora ${x.actual} · Bitrix24 ${x.embudo} / ${x.etapa} → ${x.bitrix}`).join('\n');
+    if (!(await confirmar(`Revisadas ${r.items.length}. No coinciden ${dif.length}:\n\n${lineas}\n\n¿Cambiar su estado a lo que dice Bitrix24?`, { titulo: 'Verificación', si: 'Cambiar' }))) return;
+    for (const t of ['activa', 'perdida', 'exitosa']) { const g = dif.filter((x) => x.tipo === t).map((x) => x.id); if (g.length) { const m = await API.marcar(g, t, null); if (m.error) return avisar(m.error); } }
+    await cambio(); toast(`Estado actualizado en ${dif.length} proyección(es)`);
   },
   editar() { const id = this.tabla.sel[0]; if (id) IngresoPag.editar(id); },
   async eliminar() { const ids = this.tabla.sel; if (!ids.length) return; if (await confirmar(`¿Eliminar ${ids.length} proyección(es) seleccionada(s)?\n(Podrás deshacerlo.)`, { titulo: 'Eliminar', si: 'Eliminar', peligro: true })) eliminarConAviso(ids); },

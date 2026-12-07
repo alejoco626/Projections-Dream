@@ -369,35 +369,44 @@ class Servicio(Compartido):
         return {"ok": True, "n": sum(cambios.values()), "revisadas": sum(len(r) for r in porid.values()),
                 "sin_dato": sin_dato, "cambios": cambios}
 
-    def verificar_estado_bitrix(self, ids):
-        """Consulta en Bitrix24 las proyecciones elegidas (estén en el estado que estén) y dice qué estado les toca.
-        No cambia nada: la pantalla muestra la comparación y el supervisor decide."""
+    def verificar_estado_bitrix(self, ids=None):
+        """Consulta en Bitrix24 las proyecciones elegidas (o todas si ids es None), estén en el estado que estén,
+        y dice qué estado les toca. No cambia nada: la pantalla muestra la comparación y el supervisor decide."""
         v = self._veto("marcar")
         if v:
             return v
         cfg = self.datos["config"]
         if not cfg.get("bitrix_webhook"):
             return _err("Configura el webhook en Configuración → Conexión con Bitrix24.", "sin_webhook")
-        ids = set(ids or [])
-        elegidas = [r for lista in self.datos["periodos"].values() for r in lista if r["id"] in ids]
+        try:
+            base = n.bitrix_base(cfg["bitrix_webhook"])
+        except ValueError as e:
+            return _err(str(e), "webhook")
+        quiero = None if ids is None else set(ids)
+        elegidas = [r for lista in list(self.datos["periodos"].values()) for r in list(lista) if quiero is None or r["id"] in quiero]
         if not elegidas:
-            return _err("Elige al menos una proyección.")
-        if len(elegidas) > 50:
-            return _err("Elige 50 proyecciones o menos para verificar a la vez.")
-        cache, items = {}, []
+            return _err("No hay proyecciones para verificar.")
+        claves = sorted({n.extraer_id(r.get("lead", "")) for r in elegidas} - {""})
+        cache, deals = {}, {}
+        try:
+            for i in range(0, len(claves), 50):
+                params = {"select[0]": "ID", "select[1]": "CATEGORY_ID", "select[2]": "STAGE_ID"}
+                for j, did in enumerate(claves[i:i + 50]):
+                    params["filter[@ID][{}]".format(j)] = did
+                for d in n.bitrix_llamar(base, "crm.deal.list", params).get("result") or []:
+                    deals[str(d.get("ID"))] = d
+            estados = {did: n.estado_de_negociacion(base, d, None, cache) for did, d in deals.items()}
+        except Exception as e:
+            return _err("No se pudo consultar Bitrix24: " + str(e).replace("\n", " "))
+        items = []
         for r in elegidas:
             did = n.extraer_id(r.get("lead", ""))
-            try:
-                if not did:
-                    raise ValueError("sin enlace")
-                _, deal = n.bitrix_negociacion(cfg, did)
-                est = n.estado_de_negociacion(n.bitrix_base(cfg["bitrix_webhook"]), deal, None, cache)
-            except Exception as e:
-                items.append({"id": r["id"], "lead": did or "", "campana": r.get("campana", ""), "actual": TIPO_LABEL[r["tipo"]],
-                              "bitrix": "", "tipo": None, "embudo": "", "etapa": "", "error": str(e).replace("\n", " ")})
-                continue
-            items.append({"id": r["id"], "lead": did, "campana": r.get("campana", ""), "actual": TIPO_LABEL[r["tipo"]],
-                          "bitrix": TIPO_LABEL.get(est["tipo"], ""), "tipo": est["tipo"], "embudo": est["embudo"], "etapa": est["etapa"]})
+            est = estados.get(did)
+            base_item = {"id": r["id"], "lead": did, "campana": r.get("campana", ""), "actual": TIPO_LABEL[r["tipo"]]}
+            if not est:
+                items.append(dict(base_item, bitrix="", tipo=None, embudo="", etapa="", error="Bitrix24 no devolvió la negociación"))
+            else:
+                items.append(dict(base_item, bitrix=TIPO_LABEL.get(est["tipo"], ""), tipo=est["tipo"], embudo=est["embudo"], etapa=est["etapa"]))
         return {"ok": True, "items": items,
                 "n_distintas": sum(1 for x in items if x["tipo"] and x["bitrix"] != x["actual"])}
 

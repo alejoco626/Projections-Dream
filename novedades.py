@@ -46,8 +46,8 @@ NOVEDADES = {
     },
     "1.3.0": {
         "cambios": ["El estado sale solo de Bitrix24: CIERRES PERDIDOS = Perdida; EMISIONES, «Confirmado Pendiente de Pago» y «Realizó Pago» = Exitosa; otra etapa de Ventas = Activa",
-                    "Revisión automática 3 veces por jornada que consulta solo las proyecciones activas; también está el botón «Revisar activas en Bitrix24»",
-                    "Lo que ya es Exitosa o Perdida no se vuelve a tocar solo: el supervisor lo cambia a mano o con «Verificar estado» (en Historial y al editar)",
+                    "Revisión automática 3 veces por jornada que consulta solo las proyecciones activas; y el botón «Actualizar estados» con las opciones «Solo activas» y «Todas»",
+                    "Lo que ya es Exitosa o Perdida no se vuelve a tocar solo: el supervisor lo cambia a mano o con «Actualizar estados → Todas», que muestra las diferencias y pide confirmar",
                     "«Probar con un lead» confirma si encontró los embudos y etapas"],
         "correcciones": ["Editar una proyección desde Historial ya funciona aunque no se haya abierto antes «Ingresar reporte»"],
     },

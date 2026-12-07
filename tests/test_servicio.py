@@ -259,14 +259,15 @@ class PruebaEstadoDesdeBitrix(Base):
         NEGOCIACIONES["2"] = ("0", "NEW")                       # la exitosa volvió a una etapa de ventas
         try:
             ids = [r["id"] for r in self.s.registros]
-            r = self.s.verificar_estado_bitrix(ids)
+            r = self.s.verificar_estado_bitrix(None)           # todas
+            solo = self.s.verificar_estado_bitrix(ids[:1])     # o solo las elegidas
         finally:
             NEGOCIACIONES["2"] = ("0", "PREPAYMENT_INVOICE")
         por = {x["lead"]: x for x in r["items"]}
         self.assertEqual((por["1"]["actual"], por["1"]["bitrix"]), ("Activa", "Activa"))
         self.assertEqual((por["2"]["actual"], por["2"]["bitrix"]), ("Exitosa", "Activa"))
         self.assertEqual(por["6"]["bitrix"], "Perdida")
-        self.assertEqual(r["n_distintas"], 1)
+        self.assertEqual((r["n_distintas"], len(r["items"]), len(solo["items"])), (1, 3, 1))
         self.assertEqual({x["tipo"] for x in self.s.registros}, {"activa", "exitosa", "perdida"})   # verificar no cambia nada
 
     def test_sin_webhook(self):
