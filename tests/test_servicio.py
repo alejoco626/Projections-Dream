@@ -1,9 +1,12 @@
 import csv
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
+import urllib.parse
+import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,6 +14,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import api  # noqa: E402
 import nucleo as n  # noqa: E402
 import servicio  # noqa: E402
+
+
+class _Resp:
+    def __init__(self, f):
+        self.f = f
+
+    def __enter__(self):
+        return self.f
+
+    def __exit__(self, *a):
+        return False
 
 
 class Dialogos(servicio.DialogosVacios):
@@ -131,6 +145,77 @@ class PruebaLecturaBitrix(Base):
         with mock.patch.object(n, "leer_negociacion", side_effect=RuntimeError("sin red")):
             self.assertIn("sin red", self.s.leer_bitrix("555")["error"])
         self.assertEqual(self.s.guardar_conexion("http://malo", "")["campo"], "webhook")
+
+
+EMBUDOS = {"categories": [{"id": 0, "name": "VENTAS"}, {"id": 3, "name": "EMISIONES"}, {"id": 5, "name": "CIERRE PERDIDO"},
+                          {"id": 7, "name": "RESERVAS"}]}
+ETAPAS = {"DEAL_STAGE": [{"STATUS_ID": "NEW", "NAME": "Llamada & Confirmación"}, {"STATUS_ID": "PREPAYMENT_INVOICE", "NAME": "Confirmado Pendiente de Pago"},
+                         {"STATUS_ID": "UC_PAGO", "NAME": "Realizó Pago"}],
+          "DEAL_STAGE_3": [{"STATUS_ID": "C3:NEW", "NAME": "Revisión de Itinerario"}, {"STATUS_ID": "C3:UC_V", "NAME": "Emitir Vouchers"}],
+          "DEAL_STAGE_5": [{"STATUS_ID": "C5:NEW", "NAME": "Cierre perdido"}],
+          "DEAL_STAGE_7": [{"STATUS_ID": "C7:NEW", "NAME": "Reservando"}]}
+NEGOCIACIONES = {"1": ("0", "NEW"), "2": ("0", "PREPAYMENT_INVOICE"), "3": ("0", "UC_PAGO"), "4": ("3", "C3:NEW"),
+                 "5": ("3", "C3:UC_V"), "6": ("5", "C5:NEW"), "7": ("7", "C7:NEW")}
+
+
+def _bitrix_estados(req, timeout=0):
+    metodo = req.full_url.rsplit("/", 1)[1][:-len(".json")]
+    p = dict(urllib.parse.parse_qsl(req.data.decode("utf-8")))
+    if metodo == "crm.category.list":
+        res = EMBUDOS
+    elif metodo == "crm.status.list":
+        res = ETAPAS.get(p.get("filter[ENTITY_ID]"), [])
+    elif metodo == "crm.deal.list":
+        ids = [v for k, v in p.items() if k.startswith("filter[@ID]")]
+        res = [{"ID": i, "CATEGORY_ID": NEGOCIACIONES[i][0], "STAGE_ID": NEGOCIACIONES[i][1]} for i in ids if i in NEGOCIACIONES]
+    else:
+        res = []
+    return io.BytesIO(json.dumps({"result": res}).encode("utf-8"))
+
+
+class PruebaEstadoDesdeBitrix(Base):
+    def setUp(self):
+        super().setUp()
+        self.s.guardar_conexion("https://x.bitrix24.es/rest/1/abc/", "auto")
+        self.antes = urllib.request.urlopen
+        urllib.request.urlopen = lambda req, timeout=0: _Resp(_bitrix_estados(req, timeout))
+
+    def tearDown(self):
+        urllib.request.urlopen = self.antes
+
+    def test_clasificacion_por_embudo_y_etapa(self):
+        c = n.clasificar_estado
+        self.assertEqual(c("CIERRE PERDIDO", "Cierre perdido"), "perdida")
+        self.assertEqual(c("EMISIONES", "Revisión de Itinerario"), "exitosa")
+        self.assertEqual(c("VENTAS", "Confirmado Pendiente de Pago"), "exitosa")
+        self.assertEqual(c("VENTAS", "Realizó Pago"), "exitosa")
+        self.assertEqual(c("VENTAS", "Llamada & Confirmación"), "activa")
+        self.assertIsNone(c("RESERVAS", "Reservando"))
+
+    def test_actualiza_las_proyecciones_existentes(self):
+        for i in range(1, 8):
+            self.s.guardar_proyeccion(self.form(lead=str(i), campana="Cuba{}".format(i)))
+        r = self.s.actualizar_estados_bitrix()
+        self.assertTrue(r["ok"])
+        tipos = {n.extraer_id(x["lead"]): x["tipo"] for x in self.s.registros}
+        self.assertEqual(tipos, {"1": "activa", "2": "exitosa", "3": "exitosa", "4": "exitosa", "5": "exitosa",
+                                 "6": "perdida", "7": "activa"})            # la 7 es de otro embudo: se queda como estaba
+        self.assertEqual((r["revisadas"], r["sin_dato"], r["n"]), (7, 1, 5))
+        self.assertEqual(self.s.actualizar_estados_bitrix()["n"], 0)         # segunda vez: nada que cambiar
+
+    def test_revision_de_embudos_en_probar_conexion(self):
+        lineas = n.revisar_embudos("https://x.bitrix24.es/rest/1/abc/")
+        self.assertEqual(len(lineas), 5)
+        self.assertTrue(all(x.startswith("✔") for x in lineas), lineas)
+        ETAPAS["DEAL_STAGE"].pop()                                           # sin «Realizó Pago»
+        try:
+            self.assertTrue(n.revisar_embudos("https://x.bitrix24.es/rest/1/abc/")[-1].startswith("✘"))
+        finally:
+            ETAPAS["DEAL_STAGE"].append({"STATUS_ID": "UC_PAGO", "NAME": "Realizó Pago"})
+
+    def test_sin_webhook(self):
+        s2 = servicio.Servicio(os.path.join(tempfile.mkdtemp(), "d.json"), Dialogos())
+        self.assertEqual(s2.actualizar_estados_bitrix()["campo"], "sin_webhook")
 
 
 class PruebaReportesYArchivos(Base):

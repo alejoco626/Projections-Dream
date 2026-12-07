@@ -44,6 +44,12 @@ NOVEDADES = {
                     "Las listas aparecen con una animación un poco más ágil"],
         "correcciones": [],
     },
+    "1.3.0": {
+        "cambios": ["El estado sale solo de Bitrix24: Cierre perdido = Perdida; Emisiones, «Confirmado Pendiente de Pago» y «Realizó Pago» = Exitosa; otra etapa de Ventas = Activa",
+                    "Al leer un lead el estado se llena solo y en Historial el botón «Actualizar estados desde Bitrix24» revisa todas las proyecciones",
+                    "«Probar con un lead» ahora confirma si encontró los embudos y etapas"],
+        "correcciones": [],
+    },
 }
 
 SECCIONES = (("cambios", "Cambios", "-"), ("correcciones", "Correcciones", "*"))

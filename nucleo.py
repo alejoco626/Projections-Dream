@@ -754,6 +754,99 @@ def leer_promocion(base, deal, abrir=None):
     return (nombre_utm or nombre_sel), aviso
 
 
+# Estado automatico segun el embudo y la etapa de la negociacion en Bitrix24.
+# Los nombres se comparan sin tildes ni mayusculas y basta que el nombre contenga el texto.
+EMBUDO_PERDIDO = "cierre perdido"
+EMBUDO_EMISIONES = "emision"
+EMBUDO_VENTAS = "ventas"
+ETAPAS_VENTA_EXITOSA = ["confirmado pendiente de pago", "realizo pago"]
+
+
+def _plano(texto):
+    """Minusculas, sin tildes ni signos y con espacios simples."""
+    return " ".join(re.sub(r"[^\w\s]", " ", norm(texto or "")).split())
+
+
+def clasificar_estado(embudo, etapa):
+    """'perdida', 'exitosa' o 'activa' segun el embudo y la etapa; None si el embudo no es de los tres."""
+    emb, et = _plano(embudo), _plano(etapa)
+    if _plano(EMBUDO_PERDIDO) in emb:
+        return "perdida"
+    if _plano(EMBUDO_EMISIONES) in emb:
+        return "exitosa"
+    if _plano(EMBUDO_VENTAS) in emb:
+        return "exitosa" if any(_plano(e) in et for e in ETAPAS_VENTA_EXITOSA) else "activa"
+    return None
+
+
+def bitrix_embudos(base, abrir=None):
+    """{id de embudo: nombre}. El embudo general (0) tambien aparece."""
+    try:
+        res = bitrix_llamar(base, "crm.category.list", {"entityTypeId": 2}, abrir).get("result") or {}
+        filas = res.get("categories", []) if isinstance(res, dict) else res
+        return {str(f.get("id")): f.get("name", "") for f in filas}
+    except ValueError:
+        pass
+    try:
+        filas = bitrix_llamar(base, "crm.dealcategory.list", {}, abrir).get("result") or []
+        nombres = {str(f.get("ID")): f.get("NAME", "") for f in filas}
+        try:
+            nombres.setdefault("0", (bitrix_llamar(base, "crm.dealcategory.default.get", {}, abrir).get("result") or {}).get("NAME", ""))
+        except ValueError:
+            pass
+        return nombres
+    except ValueError:
+        return {}
+
+
+def bitrix_etapas(base, categoria, abrir=None):
+    """{id de etapa: nombre} de un embudo."""
+    entidad = "DEAL_STAGE" if str(categoria or "0") == "0" else "DEAL_STAGE_{}".format(categoria)
+    try:
+        filas = bitrix_llamar(base, "crm.status.list", {"filter[ENTITY_ID]": entidad}, abrir).get("result") or []
+    except ValueError:
+        return {}
+    return {f.get("STATUS_ID"): f.get("NAME", "") for f in filas}
+
+
+def revisar_embudos(base, abrir=None):
+    """Lineas que dicen si se encontraron los embudos y etapas que usa el estado automatico."""
+    embudos = bitrix_embudos(base, abrir)
+    if not embudos:
+        return ["No se pudieron leer los embudos de Bitrix24."]
+    def buscar(texto):
+        return next((k for k, nom in embudos.items() if _plano(texto) in _plano(nom)), None)
+    lineas = []
+    for texto, estado in ((EMBUDO_PERDIDO, "Perdida"), (EMBUDO_EMISIONES, "Exitosa")):
+        k = buscar(texto)
+        if k is None:
+            lineas.append("✘ No se encontró un embudo que contenga «{}»".format(texto))
+        else:
+            lineas.append("✔ Embudo «{}» → {}".format(embudos[k], estado))
+    k = buscar(EMBUDO_VENTAS)
+    if k is None:
+        return lineas + ["✘ No se encontró un embudo que contenga «{}»".format(EMBUDO_VENTAS)]
+    etapas = list(bitrix_etapas(base, k, abrir).values())
+    lineas.append("✔ Embudo «{}» → Activa (en cualquier otra etapa)".format(embudos[k]))
+    for e in ETAPAS_VENTA_EXITOSA:
+        hallada = next((x for x in etapas if _plano(e) in _plano(x)), None)
+        lineas.append("✔ Etapa «{}» → Exitosa".format(hallada) if hallada else "✘ No se encontró la etapa «{}» en «{}»".format(e, embudos[k]))
+    return lineas
+
+
+def estado_de_negociacion(base, deal, abrir=None, cache=None):
+    """{'tipo', 'embudo', 'etapa'} de una negociacion. 'cache' guarda los nombres entre varias llamadas."""
+    cache = {} if cache is None else cache
+    if "embudos" not in cache:
+        cache["embudos"] = bitrix_embudos(base, abrir)
+    cat = str(deal.get("CATEGORY_ID") or "0")
+    if cat not in cache:
+        cache[cat] = bitrix_etapas(base, cat, abrir)
+    embudo = cache["embudos"].get(cat, "")
+    etapa = cache[cat].get(deal.get("STAGE_ID"), "")
+    return {"tipo": clasificar_estado(embudo, etapa), "embudo": embudo, "etapa": etapa}
+
+
 def leer_negociacion(cfg, did, abrir=None):
     """Lee la negociacion y devuelve lo que llena el formulario: monto, campaña y vendedor (editables despues)."""
     base, deal = bitrix_negociacion(cfg, did, abrir)
@@ -793,8 +886,12 @@ def leer_negociacion(cfg, did, abrir=None):
         monto = round(float(deal.get("OPPORTUNITY") or 0), 2)
     except (TypeError, ValueError):
         monto = 0.0
+    try:
+        est = estado_de_negociacion(base, deal, abrir)
+    except Exception:
+        est = {"tipo": None, "embudo": "", "etapa": ""}
     return {"monto": monto, "monto_vacio": monto <= 0, "campana": canon_campana(valor or ""),
-            "aviso_campana": aviso_campana,
+            "aviso_campana": aviso_campana, "tipo": est["tipo"], "embudo": est["embudo"], "etapa": est["etapa"],
             "vendedor": vendedor, "titulo": str(deal.get("TITLE") or "")}
 
 

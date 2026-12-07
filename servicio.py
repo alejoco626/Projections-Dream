@@ -319,6 +319,52 @@ class Servicio(Compartido):
         self.guardar_todo()
         return {"ok": True, "n": k}
 
+    def actualizar_estados_bitrix(self):
+        """Revisa en Bitrix24 el embudo y la etapa de cada proyeccion de la vista y ajusta su estado.
+        Solo cambia las que Bitrix24 clasifica; las que estan en otro embudo se dejan como estan."""
+        v = self._veto("marcar")
+        if v:
+            return v
+        cfg = self.datos["config"]
+        if not cfg.get("bitrix_webhook"):
+            return _err("Configura el webhook en Configuración → Conexión con Bitrix24.", "sin_webhook")
+        try:
+            base = n.bitrix_base(cfg["bitrix_webhook"])
+        except ValueError as e:
+            return _err(str(e), "webhook")
+        porid = {}
+        for r in list(self.registros_vista()):
+            did = n.extraer_id(r.get("lead", ""))
+            if did:
+                porid.setdefault(did, []).append(r["id"])
+        if not porid:
+            return {"ok": True, "n": 0, "revisadas": 0, "sin_dato": 0, "cambios": {}}
+        cache, deals = {}, {}
+        try:
+            claves = list(porid)
+            for i in range(0, len(claves), 50):
+                params = {"select[0]": "ID", "select[1]": "CATEGORY_ID", "select[2]": "STAGE_ID"}
+                for j, did in enumerate(claves[i:i + 50]):
+                    params["filter[@ID][{}]".format(j)] = did
+                for d in n.bitrix_llamar(base, "crm.deal.list", params).get("result") or []:
+                    deals[str(d.get("ID"))] = d
+            nuevos = {did: n.estado_de_negociacion(base, d, None, cache)["tipo"] for did, d in deals.items()}
+        except Exception as e:
+            return _err("No se pudo revisar en Bitrix24: " + str(e).replace("\n", " "))
+        cambios = {"activa": 0, "perdida": 0, "exitosa": 0}
+        with self._lock:
+            por_rid = {rid: nuevos.get(did) for did, rids in porid.items() for rid in rids}
+            for lista in self.datos["periodos"].values():
+                for r in lista:
+                    t = por_rid.get(r["id"])
+                    if t and t != r["tipo"]:
+                        r["tipo"] = t
+                        cambios[t] += 1
+            self.guardar_todo()
+        sin_dato = sum(len(rids) for did, rids in porid.items() if not nuevos.get(did))
+        return {"ok": True, "n": sum(cambios.values()), "revisadas": sum(len(r) for r in porid.values()),
+                "sin_dato": sin_dato, "cambios": cambios}
+
     def eliminar(self, ids):
         v = self._veto("eliminar")
         if v:
@@ -412,6 +458,7 @@ class Servicio(Compartido):
         return {"ok": True, "id": did, "asesor": self.nombre(vid) if vid else "", "campana": d["campana"],
                 "monto": "" if d["monto_vacio"] else "{:.2f}".format(d["monto"]), "monto_vacio": d["monto_vacio"],
                 "aviso_campana": d.get("aviso_campana", ""), "vendedor_bitrix": d["vendedor"], "vendedor_conocido": bool(vid),
+                "tipo": TIPO_LABEL.get(d.get("tipo")) if d.get("tipo") else "", "embudo": d.get("embudo", ""), "etapa": d.get("etapa", ""),
                 "duplicado": ("{} ({})".format(n.nombre_periodo(dup[0]), TIPO_LABEL[dup[1]["tipo"]]) if dup else None)}
 
     def guardar_proyeccion(self, f):
@@ -690,7 +737,11 @@ class Servicio(Compartido):
         except Exception as e:
             return _err("No se pudo leer el lead:\n{}".format(e))
         filas = ["{}: {}".format(k, n.recortar(str(v), 50)) for k, v in deal.items() if v not in (None, "", "0", 0, [], {}, "N", "0.00")]
-        return {"ok": True, "id": did, "campos": filas[:30]}
+        try:
+            revision = n.revisar_embudos(cfg["bitrix_webhook"])
+        except Exception:
+            revision = []
+        return {"ok": True, "id": did, "campos": filas[:30], "estados": revision}
 
     def vaciar_periodo(self):
         v = self._veto("vaciar_periodo")

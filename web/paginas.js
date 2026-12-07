@@ -194,7 +194,8 @@ const IngresoPag = {
     for (const k of Object.keys(nuevos)) { const actual = (el[k].value || '').trim();
       if (!actual || actual === this.auto[k] || (k === 'asesor' && r.vendedor_conocido)) { if (k === 'asesor' && !nuevos[k]) continue; el[k].value = nuevos[k]; } }
     this.auto = nuevos; this.autoId = r.id; this.avisos(r.monto_vacio, r.aviso_campana);
-    let msg = 'Leído de Bitrix24 · puedes editar los datos'; if (r.vendedor_bitrix && !r.vendedor_conocido) msg += ` · «${r.vendedor_bitrix}» no está en tu lista de vendedores`;
+    const tipoAuto = { Activa: 'activa', Perdida: 'perdida', Exitosa: 'exitosa' }[r.tipo]; if (tipoAuto) this.ponerTipo(tipoAuto);
+    let msg = 'Leído de Bitrix24 · puedes editar los datos'; if (tipoAuto) msg += ` · ${r.embudo} / ${r.etapa} → ${r.tipo}`; if (r.vendedor_bitrix && !r.vendedor_conocido) msg += ` · «${r.vendedor_bitrix}» no está en tu lista de vendedores`;
     if (r.duplicado) msg = `Este lead ya está registrado en ${r.duplicado}.`;
     this.autoMsg.className = 'auto' + (r.duplicado ? ' err' : ''); this.autoMsg.textContent = msg; this.borrador();
   },
@@ -244,10 +245,10 @@ const HistorialPag = {
         { id: 'monto', t: 'Monto', cls: 'd', ord: true, render: (f) => fm(f.monto) }, { id: 'tipo', t: 'Tipo', ord: true, render: (f) => etqTipo(f.tipo) }].concat(Nube.activo() ? [{ id: 'obs', t: 'Observación', cls: 'corto', render: (f) => f.obs || '' }] : []) });
     this.estado = h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '12.5px' } });
     this.b = { activa: boton('Marcar Activa', () => this.marcar('activa'), 'chico'), perdida: boton('Marcar Perdida', () => this.marcar('perdida'), 'chico'), exitosa: boton('Marcar Exitosa', () => this.marcar('exitosa'), 'chico'), editar: boton('Editar', () => this.editar(), 'chico'),
-      regresar: boton('Regresar a Seguimiento', () => this.regresar(), 'chico'), eliminar: boton('Eliminar', () => this.eliminar(), 'chico rojo'), deshacer: boton('Deshacer eliminación', () => deshacer().then(() => cambio()), 'chico') };
+      bitrix: boton('Actualizar estados desde Bitrix24', () => this.desdeBitrix(), 'chico'), regresar: boton('Regresar a Seguimiento', () => this.regresar(), 'chico'), eliminar: boton('Eliminar', () => this.eliminar(), 'chico rojo'), deshacer: boton('Deshacer eliminación', () => deshacer().then(() => cambio()), 'chico') };
     this.resumen = h('div', { class: 'card tabla-caja', style: { marginTop: '12px' } });
     const rolN = Nube.rol();
-    if (rolN === 'vendedor') ['activa', 'perdida', 'exitosa'].forEach((k) => (this.b[k].style.display = 'none'));
+    if (rolN === 'vendedor') ['activa', 'perdida', 'exitosa', 'bitrix'].forEach((k) => (this.b[k].style.display = 'none'));
     if (rolN !== 'supervisor') this.b.activa.style.display = 'none';
     if (rolN === 'supervisor') ['editar', 'eliminar', 'deshacer'].forEach((k) => (this.b[k].style.display = 'none'));
     this.alSeleccionar([]);
@@ -257,7 +258,7 @@ const HistorialPag = {
     return h('div', { class: 'pag' }, c.el,
       h('div', { class: 'card', style: { padding: '14px', marginBottom: '12px' } }, h('div', { class: 'hl', style: { flexWrap: 'nowrap' } }, h('div', { style: { flex: 1, minWidth: '180px' } }, this.busca), h('div', { style: { width: '170px' } }, this.selV), h('div', { style: { width: '200px' } }, this.selC), boton('Limpiar filtros', () => this.limpiar())), h('div', { style: { marginTop: '10px' } }, this.chips)),
       h('div', { class: 'card tabla-caja' }, this.tabla.el, this.pieTabla = pie('')),
-      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.activa, this.b.perdida, this.b.exitosa, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
+      h('div', { class: 'hl', style: { margin: '12px 2px 0' } }, this.b.activa, this.b.perdida, this.b.exitosa, this.b.bitrix, h('span', { style: { width: '8px' } }), this.b.editar, this.b.regresar, this.b.eliminar, h('span', { style: { width: '8px' } }), this.b.deshacer, this.estado), this.resumen);
   },
   alSeleccionar(s) { if (!this.b) return; const n = s.length; ['activa', 'perdida', 'exitosa', 'regresar', 'eliminar'].forEach((k) => (this.b[k].disabled = !n)); this.b.editar.disabled = n !== 1; },
   async actualizar() {
@@ -282,6 +283,16 @@ const HistorialPag = {
     const ids = this.tabla.sel; if (!ids.length) return; let obs = null;
     if (Nube.rol() === 'supervisor') { obs = await pedirTexto('Observación (opcional)', 'Nota para la vendedora, por ejemplo «Pago confirmado»'); if (obs === null || obs === undefined) return; }
     const r = await API.marcar(ids, t, obs); if (r.error) return avisar(r.error); await cambio(); toast(`Marcadas como ${{ activa: 'activas', perdida: 'perdidas', exitosa: 'exitosas' }[t]}: ${ids.length}`);
+  },
+  async desdeBitrix() {
+    if (this._revisando) return; this._revisando = true; const b = this.b.bitrix, txt = b.textContent; b.disabled = true; b.textContent = 'Revisando en Bitrix24…';
+    try {
+      const r = await API.actualizar_estados_bitrix(); if (r.error) return avisar(r.error);
+      await cambio();
+      const c = r.cambios || {}; const partes = [['activa', 'activas'], ['perdida', 'perdidas'], ['exitosa', 'exitosas']].filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`);
+      toast(r.n ? `Estados actualizados: ${partes.join(', ')}` : `Todo al día (${r.revisadas} revisadas)`);
+      if (r.sin_dato) toast(`${r.sin_dato} sin embudo reconocido: se dejaron como estaban`);
+    } finally { b.disabled = false; b.textContent = txt; this._revisando = false; }
   },
   editar() { const id = this.tabla.sel[0]; if (id) IngresoPag.editar(id); },
   async eliminar() { const ids = this.tabla.sel; if (!ids.length) return; if (await confirmar(`¿Eliminar ${ids.length} proyección(es) seleccionada(s)?\n(Podrás deshacerlo.)`, { titulo: 'Eliminar', si: 'Eliminar', peligro: true })) eliminarConAviso(ids); },
@@ -405,7 +416,7 @@ const ConfigPag = {
   async probar(webhook) {
     const lead = await pedirTexto('Probar conexión', 'Enlace o ID de un lead para probar:'); if (!lead) return;
     const r = await API.probar_conexion(webhook, lead); if (r.error) return avisar(r.error, 'No se pudo probar');
-    modal({ titulo: 'Conexión correcta', ancho: 560, cuerpo: [h('p', null, `Campos con valor en el lead ${r.id}:`), h('div', { class: 'leer-pre' }, r.campos.join('\n')), h('p', { class: 'muted' }, 'Escribe en «Campo de la campaña» el nombre del que trae la campaña.')], botones: [{ texto: 'Cerrar', tipo: 'primario', valor: true }] });
+    modal({ titulo: 'Conexión correcta', ancho: 560, cuerpo: [h('p', null, `Campos con valor en el lead ${r.id}:`), h('div', { class: 'leer-pre' }, r.campos.join('\n')), h('p', { class: 'muted' }, 'Escribe en «Campo de la campaña» el nombre del que trae la campaña.')].concat(r.estados && r.estados.length ? [h('p', { style: { marginTop: '14px', fontWeight: 600 } }, 'Estado automático (embudos y etapas):'), h('div', { class: 'leer-pre' }, r.estados.join('\n'))] : []), botones: [{ texto: 'Cerrar', tipo: 'primario', valor: true }] });
   },
   async vaciar() { const r = await API.cuenta_periodo(); if (!r.n) return avisar('Este periodo no tiene proyecciones.'); if (await confirmar(`Se eliminarán las ${r.n} proyecciones de ${r.titulo_periodo}.\n(Podrás deshacerlo con «Deshacer eliminación».)\n\n¿Continuar?`, { titulo: 'Vaciar periodo', si: 'Vaciar', peligro: true })) { await API.vaciar_periodo(); await cambio(); toast('Periodo vaciado', { accion: { texto: 'Deshacer', fn: deshacer } }); } },
   async borrarTodo() { const r = await API.cuenta_periodo(); if (!r.total) return avisar('No hay proyecciones guardadas.');
